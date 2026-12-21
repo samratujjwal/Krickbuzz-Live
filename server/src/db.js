@@ -12,7 +12,7 @@ export async function connectDb(uri = config.mongoUri) {
     target = memoryServer.getUri("krikbuzz");
     console.log("MONGODB_URI not set, using in-memory MongoDB for local development");
   }
-  await mongoose.connect(target);
+  await mongoose.connect(target, { serverSelectionTimeoutMS: 10000 });
   return mongoose.connection;
 }
 

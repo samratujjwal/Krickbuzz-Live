@@ -12,16 +12,49 @@ import { askRouter } from "./routes/ask.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(here, "../../client/dist");
 
+const authAttempts = new Map();
+
+function authRateLimit(req, res, next) {
+  if (process.env.NODE_ENV !== "production" || req.method !== "POST") return next();
+  const now = Date.now();
+  const key = req.ip || req.socket.remoteAddress || "unknown";
+  const recent = (authAttempts.get(key) || []).filter((time) => now - time < 60000);
+  if (recent.length >= 10) {
+    res.set("Retry-After", "60");
+    return res.status(429).json({ error: { code: "RATE_LIMITED", message: "Too many attempts, try again in a minute" } });
+  }
+  recent.push(now);
+  authAttempts.set(key, recent);
+  return next();
+}
+
 export function createApp() {
   const app = express();
-  app.use(helmet({ contentSecurityPolicy: false }));
-  app.use(cors());
+  const production = process.env.NODE_ENV === "production";
+  if (production) app.set("trust proxy", 1);
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        imgSrc: ["'self'", "data:"],
+        connectSrc: ["'self'", "ws:", "wss:"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+        upgradeInsecureRequests: null
+      }
+    }
+  }));
+  app.use(cors(production ? { origin: false } : undefined));
   app.use(express.json({ limit: "32kb" }));
 
   app.get("/api/health", (req, res) => {
     res.json({ status: "ok" });
   });
-  app.use("/api/auth", authRouter);
+  app.use("/api/auth", authRateLimit, authRouter);
   app.use("/api/matches", chatRouter);
   app.use("/api/matches", askRouter);
   app.use("/api/matches", predictionsRouter);
@@ -38,8 +71,15 @@ export function createApp() {
   });
 
   app.use((error, req, res, next) => {
+    const status = error.status || error.statusCode;
+    if (status === 413) {
+      return res.status(413).json({ error: { code: "PAYLOAD_TOO_LARGE", message: "Request body too large" } });
+    }
+    if (status === 400) {
+      return res.status(400).json({ error: { code: "BAD_REQUEST", message: "Malformed request body" } });
+    }
     console.error(error);
-    res.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong" } });
+    return res.status(500).json({ error: { code: "INTERNAL_ERROR", message: "Something went wrong" } });
   });
 
   return app;

@@ -29,3 +29,9 @@ if (config.nodeEnv === "production" && !process.env.JWT_SECRET) {
 if (config.nodeEnv === "production" && !config.mongoUri) {
   throw new Error("MONGODB_URI is required in production");
 }
+
+if (config.nodeEnv === "production") {
+  if (config.jwtSecret.length < 32) console.warn("WARNING: JWT_SECRET is shorter than 32 characters");
+  if (!process.env.ADMIN_PASSWORD) console.warn("WARNING: ADMIN_PASSWORD not set, seeded admin uses the documented default password");
+  if (!process.env.FAN_PASSWORD) console.warn("WARNING: FAN_PASSWORD not set, seeded fan uses the documented default password");
+}

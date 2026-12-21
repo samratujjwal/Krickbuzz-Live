@@ -29,7 +29,9 @@
     "dev": "node --watch server/src/index.js",
     "start": "node server/src/index.js",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "contract": "node scripts/contract-check.mjs",
+    "load": "node scripts/load-test.mjs"
   },
   "type": "module",
   "version": "0.1.0"
