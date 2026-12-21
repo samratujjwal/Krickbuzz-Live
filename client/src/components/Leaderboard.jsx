@@ -14,8 +14,9 @@ export default function Leaderboard({ leaderboard = [], user, me = null }) {
           <strong>{myPoints} pts</strong>
         </div>
       )}
-      {leaderboard.length === 0 && (
-        <p className="muted">No points yet. First scored over fills this board.</p>
+      {(leaderboard.length === 0 ||
+        leaderboard.every((entry) => !entry.points)) && (
+        <p className="muted">No points yet. Predict an over and the first scored over fills this board.</p>
       )}
       <ol className="rank-list">
         {leaderboard.slice(0, 10).map((entry) => (

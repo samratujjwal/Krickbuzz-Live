@@ -3,6 +3,8 @@ import PredictCard, { predictionTarget } from "./components/PredictCard.jsx";
 import Leaderboard from "./components/Leaderboard.jsx";
 import ChatPanel from "./components/ChatPanel.jsx";
 import LoginSheet from "./components/LoginSheet.jsx";
+import AskPanel from "./components/AskPanel.jsx";
+import AdminControls from "./components/AdminControls.jsx";
 
 const TOKEN_KEY = "krikbuzz_token";
 const USER_KEY = "krikbuzz_user";
@@ -29,7 +31,9 @@ export default function App() {
   const [predictBusy, setPredictBusy] = useState(false);
   const [predictMessage, setPredictMessage] = useState("");
   const [liveMessages, setLiveMessages] = useState([]);
+  const [announcement, setAnnouncement] = useState("");
   const lastSeq = useRef(0);
+  const liveRef = useRef(false);
   const tokenRef = useRef(token);
   tokenRef.current = token;
 
@@ -108,6 +112,17 @@ export default function App() {
       if (ball.seq <= lastSeq.current) return;
       const gap = lastSeq.current > 0 && ball.seq > lastSeq.current + 1;
       lastSeq.current = ball.seq;
+      if (liveRef.current && ball.scoreAfter) {
+        const legalBalls = ball.scoreAfter.legalBalls;
+        const overDone = ball.legal && legalBalls > 0 && legalBalls % 6 === 0;
+        if (ball.wicket || overDone) {
+          const overs = `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+          setAnnouncement(
+            `${ball.wicket ? `Wicket. ${ball.batter} is out. ` : ""}` +
+            `Score ${ball.scoreAfter.runs} for ${ball.scoreAfter.wickets} after ${overs} overs.`
+          );
+        }
+      }
       setBalls((current) => [ball, ...current.filter((item) => item.seq !== ball.seq)].slice(0, 50));
       if (ball.match) setMatch(ball.match);
       if (gap) {
@@ -154,6 +169,23 @@ export default function App() {
           return;
         }
         if (message.type === "ball") applyBall(message);
+        if (message.type === "commentary_update") {
+          const update = message.ball || message;
+          const seq = update.seq;
+          if (seq && update.commentary) {
+            setBalls((current) =>
+              current.map((ball) =>
+                ball.seq === seq
+                  ? {
+                      ...ball,
+                      commentary: update.commentary,
+                      commentarySource: update.commentarySource || "llm"
+                    }
+                  : ball
+              )
+            );
+          }
+        }
         if (message.type === "leaderboard" && message.leaderboard) {
           setLeaderboard(message.leaderboard);
           fetchLeaderboard();
@@ -169,6 +201,7 @@ export default function App() {
           ].slice(-50));
         }
         if (message.type === "caught_up") {
+          liveRef.current = true;
           fetch("/api/matches/demo")
             .then((res) => res.json())
             .then((data) => { if (alive && data.match) setMatch(data.match); })
@@ -176,6 +209,7 @@ export default function App() {
           fetchMyPrediction();
         }
         if (message.type === "snapshot" && message.match) {
+          liveRef.current = true;
           lastSeq.current = message.seq || 0;
           setMatch(message.match);
           fetch("/api/matches/demo/balls")
@@ -187,6 +221,7 @@ export default function App() {
       };
       socket.onclose = () => {
         if (!alive) return;
+        liveRef.current = false;
         setConnected(false);
         setError("Connection dropped. Reconnecting and replaying missed balls...");
         reconnectTimer = setTimeout(connect, retryMs);
@@ -297,8 +332,26 @@ export default function App() {
           )}
         </div>
       </header>
-      {!match && !error && <section className="card skeleton">Loading live match...</section>}
-      {error && <section className="card error">{error}</section>}
+      <div className="sr-only" aria-live="polite" role="status">{announcement}</div>
+      {!match && !error && (
+        <section className="skeleton-wrap" aria-busy="true" aria-label="Loading live match">
+          <div className="card skeleton-card">
+            <div className="skeleton-line short" />
+            <div className="skeleton-score" />
+            <div className="skeleton-line" />
+            <div className="skeleton-line" />
+          </div>
+          <div className="card skeleton-card">
+            <div className="skeleton-line short" />
+            <div className="skeleton-line" />
+            <div className="skeleton-line" />
+            <div className="skeleton-line" />
+            <div className="skeleton-line" />
+          </div>
+          <p className="sr-only">Loading live match...</p>
+        </section>
+      )}
+      {error && <section className="card error" role="alert">{error}</section>}
       {match && (
         <>
           <section className="match-head">
@@ -338,6 +391,9 @@ export default function App() {
                 busy={predictBusy}
                 message={predictMessage}
               />
+              {user?.role === "admin" && (
+                <AdminControls matchId="demo" token={token} />
+              )}
             </div>
             <div className="card feed">
               <h2>Ball by ball</h2>
@@ -348,12 +404,26 @@ export default function App() {
                   <span className={`chip ${ball.wicket ? "wicket" : ball.batRuns === 4 ? "four" : ball.batRuns === 6 ? "six" : ""}`}>
                     {ball.wicket ? "W" : ball.extraType === "wide" ? "wd" : ball.batRuns}
                   </span>
-                  <p>{ball.commentary}</p>
+                  <div className="ball-body">
+                    <p>{ball.commentary}</p>
+                    <span className="commentary-source">
+                      {ball.commentarySource === "llm" ? "AI commentary" : "Template commentary"}
+                    </span>
+                  </div>
                 </article>
               ))}
             </div>
             <div className="column">
               <Leaderboard leaderboard={leaderboard} user={user} me={me} />
+              <section className="card ask-card" aria-label="Ask the match">
+                <h2>Ask the match</h2>
+                <AskPanel
+                  matchId="demo"
+                  user={user}
+                  token={token}
+                  onSignIn={() => setLoginOpen(true)}
+                />
+              </section>
               <section className="card chat-card" aria-label="Fan chat">
                 <h2>Fan chat</h2>
                 <ChatPanel

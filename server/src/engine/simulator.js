@@ -2,13 +2,24 @@ import { Ball, Counter, Match } from "../models.js";
 import { TEAMS } from "./teams.js";
 import { applyOutcome, createInnings, oversText, randomOutcome } from "./scoring.js";
 import { handleBallForPredictions } from "../services/predictions.js";
+import { enrichBall } from "../ai/commentary.js";
 
 let timer = null;
 let queue = Promise.resolve();
 let publishBall = () => {};
+let paused = false;
 
 export function setBallPublisher(fn) {
   publishBall = fn;
+}
+
+export function setSimulatorPaused(value) {
+  paused = Boolean(value);
+  return paused;
+}
+
+export function isSimulatorPaused() {
+  return paused;
 }
 
 export async function ensureDemoMatch() {
@@ -82,6 +93,7 @@ export async function simulateOneBall(outcome = randomOutcome()) {
     await Ball.deleteMany({ matchId: match._id, seq: { $lte: seq - 5000 } });
   }
   publishBall(savedBall.toObject(), match.toObject());
+  enrichBall(savedBall.toObject(), match.toObject()).catch(() => {});
   await handleBallForPredictions(savedBall.toObject(), inningsComplete);
   if (inningsComplete) await advanceAfterInnings(match);
   return savedBall;
@@ -94,11 +106,20 @@ export function queueBall(outcome) {
   return queue;
 }
 
+function queueTick() {
+  queue = queue
+    .then(() => (paused ? null : simulateOneBall()))
+    .catch((error) => {
+      console.error("Simulator tick failed", error);
+    });
+  return queue;
+}
+
 export async function startSimulator(intervalMs) {
   await ensureDemoMatch();
   if (timer) return;
-  timer = setInterval(() => queueBall(), intervalMs);
-  queueBall();
+  timer = setInterval(queueTick, intervalMs);
+  queueTick();
 }
 
 export function stopSimulator() {

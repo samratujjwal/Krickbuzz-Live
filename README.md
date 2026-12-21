@@ -12,7 +12,23 @@ Day 2: WebSocket hub at /ws with per-match rooms, reconnect replay by sequence
 number, live scorebug and feed over the socket, and a 50-client fan-out test.
 Day 3: next-over bucket predictions with server-side locking, idempotent
 scoring (10 exact / 3 adjacent), live leaderboard with movement, and moderated
-fan chat with rate limiting. AI features land in the following days.
+fan chat with rate limiting.
+Day 4: AI layer — template commentary on every ball with quota-capped LLM
+enrichment for wickets and boundaries, and "Ask the match" answers grounded
+in stored ball data with a numeric guardrail and plain refusals.
+
+## AI behaviour
+
+Commentary is generated instantly from ball data for every delivery, so the
+feed never waits on an LLM. If `GROQ_API_KEY` or `GEMINI_API_KEY` is set,
+big moments (wickets, fours, sixes, team milestones) are enriched
+asynchronously under a daily cap (`AI_DAILY_CAP`, default 300) and pushed to
+clients as a `commentary_update`. With no keys the app runs fully in
+template/rule mode at zero cost. "Ask the match" computes answers from
+stored balls; an LLM may only rephrase, and any answer containing a number
+that is not in the retrieved facts is discarded in favour of the templated
+answer. Questions the data cannot answer get a plain refusal, never an
+invented number.
 
 ## Run locally
 

@@ -7,6 +7,7 @@ import { authRouter } from "./routes/auth.js";
 import { matchesRouter } from "./routes/matches.js";
 import { predictionsRouter } from "./routes/predictions.js";
 import { chatRouter } from "./routes/chat.js";
+import { askRouter } from "./routes/ask.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(here, "../../client/dist");
@@ -22,6 +23,7 @@ export function createApp() {
   });
   app.use("/api/auth", authRouter);
   app.use("/api/matches", chatRouter);
+  app.use("/api/matches", askRouter);
   app.use("/api/matches", predictionsRouter);
   app.use("/api/matches", matchesRouter);
   app.use("/api", (req, res) => {

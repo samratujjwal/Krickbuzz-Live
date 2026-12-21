@@ -8,6 +8,13 @@ export const config = {
   mongoUri: process.env.MONGODB_URI || "",
   jwtSecret: process.env.JWT_SECRET || "dev-only-secret-change-in-production",
   ballIntervalMs: Number(process.env.BALL_INTERVAL_MS || 3000),
+  ai: {
+    groqKey: process.env.GROQ_API_KEY || "",
+    groqModel: process.env.GROQ_MODEL || "llama-3.1-8b-instant",
+    geminiKey: process.env.GEMINI_API_KEY || "",
+    geminiModel: process.env.GEMINI_MODEL || "gemini-2.0-flash",
+    dailyCap: Number(process.env.AI_DAILY_CAP || 300)
+  },
   seed: {
     adminEmail: process.env.ADMIN_EMAIL || "admin@krikbuzz.live",
     adminPassword: process.env.ADMIN_PASSWORD || "admin12345",

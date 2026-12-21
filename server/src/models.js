@@ -90,6 +90,12 @@ const counterSchema = new mongoose.Schema({
   value: { type: Number, default: 0 }
 });
 
+const aiQuotaSchema = new mongoose.Schema({
+  _id: { type: String, required: true },
+  calls: { type: Number, default: 0 }
+});
+
+export const AiQuota = mongoose.models.AiQuota || mongoose.model("AiQuota", aiQuotaSchema);
 export const User = mongoose.models.User || mongoose.model("User", userSchema);
 export const Match = mongoose.models.Match || mongoose.model("Match", matchSchema);
 export const Ball = mongoose.models.Ball || mongoose.model("Ball", ballSchema);

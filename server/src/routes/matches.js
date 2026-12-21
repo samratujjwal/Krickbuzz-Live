@@ -1,6 +1,11 @@
 import { Router } from "express";
 import { Ball, Match } from "../models.js";
-import { ensureDemoMatch, queueBall } from "../engine/simulator.js";
+import {
+  ensureDemoMatch,
+  isSimulatorPaused,
+  queueBall,
+  setSimulatorPaused
+} from "../engine/simulator.js";
 import { ballView, matchView } from "../views.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 
@@ -50,12 +55,22 @@ matchesRouter.get("/:id/balls", async (req, res, next) => {
 
 matchesRouter.post("/:id/simulate", requireAuth, requireRole("admin"), async (req, res, next) => {
   try {
+    const action = req.body?.action === undefined ? "ball" : req.body.action;
+    if (!["ball", "pause", "resume"].includes(action)) {
+      return res.status(422).json({
+        error: { code: "VALIDATION_ERROR", message: "Action must be ball, pause, or resume" }
+      });
+    }
     const match = await Match.findById(req.params.id);
     if (!match) return res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found" } });
-    await queueBall();
+    if (action === "pause") setSimulatorPaused(true);
+    if (action === "resume") setSimulatorPaused(false);
+    if (action === "ball") await queueBall();
     const updated = await Match.findById(req.params.id);
     const latestBall = await Ball.findOne({ matchId: req.params.id }).sort({ seq: -1 });
     return res.json({
+      action,
+      paused: isSimulatorPaused(),
       match: matchView(updated),
       ball: latestBall ? ballView(latestBall) : null
     });
