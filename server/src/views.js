@@ -1,0 +1,68 @@
+import { TEAMS } from "./engine/teams.js";
+import { oversText } from "./engine/scoring.js";
+
+export function matchView(match) {
+  const innings = match.innings;
+  const batting = TEAMS[innings.battingTeamIndex];
+  const bowling = TEAMS[1 - innings.battingTeamIndex];
+  const overs = innings.legalBalls / 6;
+  const crr = overs > 0 ? Number((innings.runs / overs).toFixed(2)) : 0;
+  const ballsLeft = 120 - innings.legalBalls;
+  const projected = innings.number === 1 && ballsLeft > 0
+    ? Math.round(innings.runs + crr * (ballsLeft / 6))
+    : null;
+  return {
+    id: match._id,
+    matchNumber: match.matchNumber,
+    status: match.status,
+    result: match.result,
+    teams: TEAMS.map((team) => ({ code: team.code, name: team.name })),
+    battingTeam: batting.code,
+    bowlingTeam: bowling.code,
+    innings: innings.number,
+    score: {
+      runs: innings.runs,
+      wickets: innings.wickets,
+      legalBalls: innings.legalBalls,
+      overs: oversText(innings.legalBalls),
+      crr,
+      projected,
+      target: innings.target,
+      runsNeeded: innings.target ? Math.max(innings.target - innings.runs, 0) : null,
+      ballsLeft
+    },
+    striker: batting.players[innings.strikerIndex],
+    nonStriker: batting.players[innings.nonStrikerIndex],
+    bowler: bowling.players[innings.bowlerIndex],
+    thisOver: innings.thisOver,
+    lastWicket: innings.lastWicket,
+    firstInningsScore: match.firstInningsScore,
+    currentSeq: match.currentSeq,
+    updatedAt: match.updatedAt
+  };
+}
+
+export function ballView(ball) {
+  return {
+    type: "ball",
+    id: ball._id.toString(),
+    matchId: ball.matchId,
+    matchNumber: ball.matchNumber,
+    seq: ball.seq,
+    innings: ball.innings,
+    over: ball.over,
+    ballInOver: ball.ballInOver,
+    legal: ball.legal,
+    runs: ball.runs,
+    batRuns: ball.batRuns,
+    extraType: ball.extraType,
+    extraRuns: ball.extraRuns,
+    wicket: ball.wicket,
+    batter: ball.batter,
+    bowler: ball.bowler,
+    commentary: ball.commentary,
+    commentarySource: ball.commentarySource,
+    scoreAfter: ball.scoreAfter,
+    createdAt: ball.createdAt
+  };
+}

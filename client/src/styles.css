@@ -1,0 +1,61 @@
+:root {
+  --ink: #0e241a;
+  --pitch: #0b6b3a;
+  --pitch-dark: #08522c;
+  --live: #d92d20;
+  --amber: #e8a100;
+  --bg: #f4f5f3;
+  --card: #ffffff;
+  --line: #dde2dc;
+  --text: #17211b;
+  --muted: #5c6b60;
+  --soft: #e7f0e9;
+  font-family: "Barlow", system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); }
+.shell { max-width: 1180px; margin: 0 auto; padding: 0 20px 48px; }
+.topbar { height: 64px; margin: 0 -20px; padding: 0 24px; background: var(--ink); color: #fff; display: flex; align-items: center; justify-content: space-between; }
+.brand { font-size: 26px; font-weight: 700; letter-spacing: .01em; }
+.live { display: flex; align-items: center; gap: 8px; font-weight: 700; letter-spacing: .06em; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--live); }
+.match-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; padding: 28px 0 18px; }
+.match-head h1 { margin: 0; font-size: 30px; line-height: 1.1; }
+.match-head p { margin: 6px 0 0; color: var(--muted); font-size: 17px; }
+.match-head strong { color: var(--pitch-dark); font-size: 22px; white-space: nowrap; }
+.grid { display: grid; grid-template-columns: minmax(320px, 5fr) minmax(360px, 7fr); gap: 20px; align-items: start; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 24px; }
+.scorebug { background: var(--ink); color: #fff; border: 0; }
+.team-code { font-family: "Barlow Condensed", sans-serif; font-size: 28px; font-weight: 700; letter-spacing: .05em; color: #b2cdbc; }
+.score { font-family: "Barlow Condensed", sans-serif; font-size: 104px; font-weight: 700; line-height: .95; }
+.overs { font-size: 30px; font-weight: 700; }
+.score-meta { display: flex; gap: 28px; margin-top: 18px; font-size: 19px; font-weight: 600; }
+.this-over { display: flex; gap: 10px; margin: 24px 0 18px; }
+.chip { width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #fff; color: var(--text); border: 1px solid var(--line); font-weight: 700; flex: 0 0 auto; }
+.chip.four { background: var(--pitch); color: #fff; border-color: var(--pitch); }
+.chip.six { background: var(--amber); color: var(--ink); border-color: var(--amber); }
+.chip.wicket { background: var(--live); color: #fff; border-color: var(--live); }
+.chip.empty { background: transparent; color: #b2cdbc; border-color: #355144; }
+.players { margin: 8px 0 0; font-size: 19px; font-weight: 600; }
+.muted { color: var(--muted); }
+.scorebug .muted { color: #b2cdbc; }
+.feed h2 { margin: 0 0 12px; font-size: 26px; }
+.ball { display: grid; grid-template-columns: 52px 48px 1fr; gap: 14px; align-items: center; padding: 13px 0; border-top: 1px solid var(--line); }
+.ball:first-of-type { border-top: 0; }
+.ball p { margin: 0; font-size: 18px; line-height: 1.35; }
+.over-label { color: var(--muted); font-weight: 600; font-size: 17px; }
+.skeleton, .error { margin-top: 28px; font-size: 19px; }
+.error { color: #962820; background: #fdf0ef; }
+
+@media (max-width: 760px) {
+  .shell { padding: 0 14px 36px; }
+  .topbar { margin: 0 -14px; padding: 0 16px; }
+  .match-head { display: block; }
+  .match-head strong { display: block; margin-top: 12px; }
+  .grid { grid-template-columns: 1fr; }
+  .score { font-size: 88px; }
+}
