@@ -5,6 +5,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { authRouter } from "./routes/auth.js";
 import { matchesRouter } from "./routes/matches.js";
+import { predictionsRouter } from "./routes/predictions.js";
+import { chatRouter } from "./routes/chat.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(here, "../../client/dist");
@@ -19,6 +21,8 @@ export function createApp() {
     res.json({ status: "ok" });
   });
   app.use("/api/auth", authRouter);
+  app.use("/api/matches", chatRouter);
+  app.use("/api/matches", predictionsRouter);
   app.use("/api/matches", matchesRouter);
   app.use("/api", (req, res) => {
     res.status(404).json({ error: { code: "NOT_FOUND", message: "API route not found" } });

@@ -5,7 +5,8 @@ const userSchema = new mongoose.Schema({
   email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   passwordHash: { type: String, required: true },
   role: { type: String, enum: ["fan", "admin"], default: "fan" },
-  totalPoints: { type: Number, default: 0, index: true }
+  totalPoints: { type: Number, default: 0, index: true },
+  previousRank: { type: Number, default: null }
 }, { timestamps: true });
 
 const inningsSchema = new mongoose.Schema({
@@ -64,6 +65,7 @@ ballSchema.index({ matchId: 1, innings: 1, over: 1 });
 const predictionSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   matchId: { type: String, required: true },
+  matchNumber: { type: Number, required: true, default: 1 },
   innings: { type: Number, required: true },
   over: { type: Number, required: true },
   bucket: { type: String, enum: ["0-5", "6-10", "11+"], required: true },
@@ -72,7 +74,7 @@ const predictionSchema = new mongoose.Schema({
   status: { type: String, enum: ["open", "locked", "scored"], default: "open" }
 }, { timestamps: true });
 
-predictionSchema.index({ userId: 1, matchId: 1, innings: 1, over: 1 }, { unique: true });
+predictionSchema.index({ userId: 1, matchId: 1, matchNumber: 1, innings: 1, over: 1 }, { unique: true });
 
 const chatMessageSchema = new mongoose.Schema({
   matchId: { type: String, required: true },

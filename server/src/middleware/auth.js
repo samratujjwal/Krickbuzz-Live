@@ -43,3 +43,16 @@ export function requireRole(role) {
     return next();
   };
 }
+
+export async function optionalAuth(req, res, next) {
+  const header = req.get("authorization") || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7) : null;
+  if (!token) return next();
+  try {
+    const payload = jwt.verify(token, config.jwtSecret);
+    req.user = await User.findById(payload.sub);
+  } catch {
+    req.user = null;
+  }
+  return next();
+}

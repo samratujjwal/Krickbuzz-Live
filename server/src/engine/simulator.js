@@ -1,6 +1,7 @@
 import { Ball, Counter, Match } from "../models.js";
 import { TEAMS } from "./teams.js";
 import { applyOutcome, createInnings, oversText, randomOutcome } from "./scoring.js";
+import { handleBallForPredictions } from "../services/predictions.js";
 
 let timer = null;
 let queue = Promise.resolve();
@@ -81,6 +82,7 @@ export async function simulateOneBall(outcome = randomOutcome()) {
     await Ball.deleteMany({ matchId: match._id, seq: { $lte: seq - 5000 } });
   }
   publishBall(savedBall.toObject(), match.toObject());
+  await handleBallForPredictions(savedBall.toObject(), inningsComplete);
   if (inningsComplete) await advanceAfterInnings(match);
   return savedBall;
 }

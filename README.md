@@ -8,7 +8,11 @@ ball-by-ball feed, predictions, leaderboard, moderated fan chat, and grounded
 
 Day 1: project scaffold, authentication with fan/admin roles, scoring engine,
 always-live demo simulator, health/matches/balls APIs, and a first live home page.
-Realtime WebSocket, predictions, chat, and AI features land in the following days.
+Day 2: WebSocket hub at /ws with per-match rooms, reconnect replay by sequence
+number, live scorebug and feed over the socket, and a 50-client fan-out test.
+Day 3: next-over bucket predictions with server-side locking, idempotent
+scoring (10 exact / 3 adjacent), live leaderboard with movement, and moderated
+fan chat with rate limiting. AI features land in the following days.
 
 ## Run locally
 
