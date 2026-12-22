@@ -5,6 +5,8 @@ import ChatPanel from "./components/ChatPanel.jsx";
 import LoginSheet from "./components/LoginSheet.jsx";
 import AskPanel from "./components/AskPanel.jsx";
 import AdminControls from "./components/AdminControls.jsx";
+import MatchSwitcher from "./components/MatchSwitcher.jsx";
+import PointsTable from "./components/PointsTable.jsx";
 
 const TOKEN_KEY = "krikbuzz_token";
 const USER_KEY = "krikbuzz_user";
@@ -18,6 +20,8 @@ function storedUser() {
 }
 
 export default function App() {
+  const [matches, setMatches] = useState([]);
+  const [selectedMatchId, setSelectedMatchId] = useState("demo");
   const [match, setMatch] = useState(null);
   const [balls, setBalls] = useState([]);
   const [error, setError] = useState("");
@@ -32,34 +36,38 @@ export default function App() {
   const [predictMessage, setPredictMessage] = useState("");
   const [liveMessages, setLiveMessages] = useState([]);
   const [announcement, setAnnouncement] = useState("");
-  const lastSeq = useRef(0);
+  const lastSeqByMatch = useRef({});
   const liveRef = useRef(false);
   const tokenRef = useRef(token);
   tokenRef.current = token;
+  const selectedRef = useRef(selectedMatchId);
+  selectedRef.current = selectedMatchId;
 
   const authHeaders = useCallback(() => (
     tokenRef.current ? { Authorization: `Bearer ${tokenRef.current}` } : {}
   ), []);
 
-  const fetchLeaderboard = useCallback(async () => {
+  const fetchLeaderboard = useCallback(async (matchId = selectedRef.current) => {
     try {
-      const res = await fetch("/api/matches/demo/leaderboard", { headers: authHeaders() });
+      const res = await fetch(`/api/matches/${matchId}/leaderboard`, { headers: authHeaders() });
       if (!res.ok) return;
       const data = await res.json();
+      if (selectedRef.current !== matchId) return;
       setLeaderboard(data.leaderboard || []);
       setMe(data.me || null);
     } catch {}
   }, [authHeaders]);
 
-  const fetchMyPrediction = useCallback(async () => {
+  const fetchMyPrediction = useCallback(async (matchId = selectedRef.current) => {
     if (!tokenRef.current) {
       setMyPrediction(null);
       return;
     }
     try {
-      const res = await fetch("/api/matches/demo/predictions/me", { headers: authHeaders() });
+      const res = await fetch(`/api/matches/${matchId}/predictions/me`, { headers: authHeaders() });
       if (!res.ok) return;
       const data = await res.json();
+      if (selectedRef.current !== matchId) return;
       setMyPrediction({
         next: data.currentPrediction,
         active: data.activePrediction,
@@ -72,9 +80,31 @@ export default function App() {
   }, [authHeaders]);
 
   useEffect(() => {
-    fetchLeaderboard();
-    fetchMyPrediction();
-  }, [fetchLeaderboard, fetchMyPrediction, token]);
+    fetchLeaderboard(selectedMatchId);
+    fetchMyPrediction(selectedMatchId);
+  }, [fetchLeaderboard, fetchMyPrediction, token, selectedMatchId]);
+
+  useEffect(() => {
+    let alive = true;
+    async function loadMatches() {
+      try {
+        const res = await fetch("/api/matches");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!alive || !Array.isArray(data.matches) || data.matches.length === 0) return;
+        setMatches(data.matches);
+        if (!data.matches.some((entry) => entry.id === selectedRef.current)) {
+          selectMatch(data.matches[0].id);
+        }
+      } catch {}
+    }
+    loadMatches();
+    const timer = setInterval(loadMatches, 5000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -103,15 +133,31 @@ export default function App() {
   }, [token]);
 
   useEffect(() => {
+    const matchId = selectedMatchId;
     let alive = true;
     let socket = null;
     let reconnectTimer = null;
     let retryMs = 1000;
 
+    function seenSeq() {
+      return lastSeqByMatch.current[matchId] || 0;
+    }
+
+    function rememberSeq(seq) {
+      lastSeqByMatch.current[matchId] = seq;
+    }
+
+    function mergeMatchEntry(entry) {
+      setMatches((current) =>
+        current.map((item) => (item.id === entry.id ? { ...item, ...entry, paused: item.paused } : item))
+      );
+    }
+
     function applyBall(ball) {
-      if (ball.seq <= lastSeq.current) return;
-      const gap = lastSeq.current > 0 && ball.seq > lastSeq.current + 1;
-      lastSeq.current = ball.seq;
+      if (ball.matchId && ball.matchId !== matchId) return;
+      if (ball.seq <= seenSeq()) return;
+      const gap = seenSeq() > 0 && ball.seq > seenSeq() + 1;
+      rememberSeq(ball.seq);
       if (liveRef.current && ball.scoreAfter) {
         const legalBalls = ball.scoreAfter.legalBalls;
         const overDone = ball.legal && legalBalls > 0 && legalBalls % 6 === 0;
@@ -124,9 +170,12 @@ export default function App() {
         }
       }
       setBalls((current) => [ball, ...current.filter((item) => item.seq !== ball.seq)].slice(0, 50));
-      if (ball.match) setMatch(ball.match);
+      if (ball.match) {
+        setMatch(ball.match);
+        mergeMatchEntry(ball.match);
+      }
       if (gap) {
-        fetch("/api/matches/demo/balls")
+        fetch(`/api/matches/${matchId}/balls`)
           .then((res) => res.json())
           .then((data) => { if (alive && data.balls) setBalls([...data.balls].reverse()); })
           .catch(() => {});
@@ -135,25 +184,27 @@ export default function App() {
 
     async function load() {
       const [matchRes, ballsRes] = await Promise.all([
-        fetch("/api/matches/demo"),
-        fetch("/api/matches/demo/balls")
+        fetch(`/api/matches/${matchId}`),
+        fetch(`/api/matches/${matchId}/balls`)
       ]);
       if (!matchRes.ok || !ballsRes.ok) throw new Error("API unavailable");
       const matchData = await matchRes.json();
       const ballsData = await ballsRes.json();
       if (!alive) return;
       setMatch(matchData.match);
+      mergeMatchEntry(matchData.match);
       setBalls([...ballsData.balls].reverse());
-      lastSeq.current = ballsData.balls.length
+      const latestBallSeq = ballsData.balls.length
         ? ballsData.balls[ballsData.balls.length - 1].seq
         : matchData.match.currentSeq || 0;
+      rememberSeq(Math.max(seenSeq(), latestBallSeq));
       setError("");
     }
 
     function connect() {
       if (!alive) return;
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      socket = new WebSocket(`${protocol}//${window.location.host}/ws?matchId=demo&since=${lastSeq.current}`);
+      socket = new WebSocket(`${protocol}//${window.location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${seenSeq()}`);
       socket.onopen = () => {
         retryMs = 1000;
         if (alive) {
@@ -168,6 +219,8 @@ export default function App() {
         } catch {
           return;
         }
+        if (!alive) return;
+        if (message.matchId && message.matchId !== matchId) return;
         if (message.type === "ball") applyBall(message);
         if (message.type === "commentary_update") {
           const update = message.ball || message;
@@ -188,11 +241,11 @@ export default function App() {
         }
         if (message.type === "leaderboard" && message.leaderboard) {
           setLeaderboard(message.leaderboard);
-          fetchLeaderboard();
+          fetchLeaderboard(matchId);
         }
         if (message.type === "prediction_scored") {
-          fetchMyPrediction();
-          fetchLeaderboard();
+          fetchMyPrediction(matchId);
+          fetchLeaderboard(matchId);
         }
         if (message.type === "chat" && message.message) {
           setLiveMessages((current) => [
@@ -202,21 +255,27 @@ export default function App() {
         }
         if (message.type === "caught_up") {
           liveRef.current = true;
-          fetch("/api/matches/demo")
+          fetch(`/api/matches/${matchId}`)
             .then((res) => res.json())
-            .then((data) => { if (alive && data.match) setMatch(data.match); })
+            .then((data) => {
+              if (alive && data.match) {
+                setMatch(data.match);
+                mergeMatchEntry(data.match);
+              }
+            })
             .catch(() => {});
-          fetchMyPrediction();
+          fetchMyPrediction(matchId);
         }
-        if (message.type === "snapshot" && message.match) {
+        if (message.type === "snapshot" && message.match && message.match.id === matchId) {
           liveRef.current = true;
-          lastSeq.current = message.seq || 0;
+          rememberSeq(message.seq || 0);
           setMatch(message.match);
-          fetch("/api/matches/demo/balls")
+          mergeMatchEntry(message.match);
+          fetch(`/api/matches/${matchId}/balls`)
             .then((res) => res.json())
             .then((data) => { if (alive && data.balls) setBalls([...data.balls].reverse()); })
             .catch(() => {});
-          fetchMyPrediction();
+          fetchMyPrediction(matchId);
         }
       };
       socket.onclose = () => {
@@ -243,10 +302,32 @@ export default function App() {
 
     return () => {
       alive = false;
+      liveRef.current = false;
       clearTimeout(reconnectTimer);
-      if (socket) socket.close();
+      if (socket) {
+        socket.onclose = null;
+        socket.onerror = null;
+        socket.close();
+      }
     };
-  }, [fetchLeaderboard, fetchMyPrediction]);
+  }, [selectedMatchId, fetchLeaderboard, fetchMyPrediction]);
+
+  function selectMatch(matchId) {
+    if (matchId === selectedRef.current) return;
+    selectedRef.current = matchId;
+    liveRef.current = false;
+    setSelectedMatchId(matchId);
+    setMatch(null);
+    setBalls([]);
+    setLeaderboard([]);
+    setMe(null);
+    setMyPrediction(null);
+    setPredictMessage("");
+    setLiveMessages([]);
+    setAnnouncement("");
+    setConnected(false);
+    setError("");
+  }
 
   function handleLogin(nextUser, nextToken) {
     setUser(nextUser);
@@ -271,11 +352,12 @@ export default function App() {
       return;
     }
     if (!match || predictBusy) return;
+    const matchId = selectedMatchId;
     const target = predictionTarget(match);
     setPredictBusy(true);
     setPredictMessage("");
     try {
-      const res = await fetch("/api/matches/demo/predictions", {
+      const res = await fetch(`/api/matches/${matchId}/predictions`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -284,15 +366,16 @@ export default function App() {
         body: JSON.stringify({ innings: target.innings, over: target.over, bucket })
       });
       const data = await res.json().catch(() => ({}));
+      if (selectedRef.current !== matchId) return;
       if (res.status === 201 && data.prediction) {
         setMyPrediction((current) => ({ ...(current || {}), next: data.prediction }));
         setPredictMessage(`Prediction locked: ${bucket} runs in over ${target.over}.`);
       } else if (res.status === 409) {
         setPredictMessage("You have already predicted this over.");
-        fetchMyPrediction();
+        fetchMyPrediction(matchId);
       } else if (res.status === 423) {
         setPredictMessage(data.error?.message || "That over is already locked.");
-        fetchMyPrediction();
+        fetchMyPrediction(matchId);
       } else if (res.status === 401) {
         handleLogout();
         setLoginOpen(true);
@@ -300,12 +383,15 @@ export default function App() {
         setPredictMessage(data.error?.message || "Prediction could not be saved. Try again.");
       }
     } catch {
-      setPredictMessage("Prediction could not be saved. Check your connection.");
+      if (selectedRef.current === matchId) {
+        setPredictMessage("Prediction could not be saved. Check your connection.");
+      }
     } finally {
       setPredictBusy(false);
     }
   }
 
+  const selectedEntry = matches.find((entry) => entry.id === selectedMatchId) || null;
   const currentOver = match ? Math.floor(match.score.legalBalls / 6) + 1 : 1;
   const currentOverRuns = match
     ? balls
@@ -333,6 +419,7 @@ export default function App() {
         </div>
       </header>
       <div className="sr-only" aria-live="polite" role="status">{announcement}</div>
+      <MatchSwitcher matches={matches} selectedId={selectedMatchId} onSelect={selectMatch} />
       {!match && !error && (
         <section className="skeleton-wrap" aria-busy="true" aria-label="Loading live match">
           <div className="card skeleton-card">
@@ -357,7 +444,7 @@ export default function App() {
           <section className="match-head">
             <div>
               <h1>{match.teams[0].name} vs {match.teams[1].name}</h1>
-              <p>{match.status === "innings_break" ? "Innings break" : `${match.innings === 1 ? "1st" : "2nd"} innings`} · Demo match, always live</p>
+              <p>{match.status === "innings_break" ? "Innings break" : `${match.innings === 1 ? "1st" : "2nd"} innings`} · {selectedEntry?.paused ? "Paused" : match.id === "demo" ? "Demo match, always live" : "Live match"}</p>
             </div>
             <strong>{match.battingTeam} {match.score.runs}/{match.score.wickets} · {match.score.overs} overs</strong>
           </section>
@@ -392,7 +479,7 @@ export default function App() {
                 message={predictMessage}
               />
               {user?.role === "admin" && (
-                <AdminControls matchId="demo" token={token} />
+                <AdminControls key={selectedMatchId} matchId={selectedMatchId} token={token} />
               )}
             </div>
             <div className="card feed">
@@ -415,10 +502,12 @@ export default function App() {
             </div>
             <div className="column">
               <Leaderboard leaderboard={leaderboard} user={user} me={me} />
+              <PointsTable />
               <section className="card ask-card" aria-label="Ask the match">
                 <h2>Ask the match</h2>
                 <AskPanel
-                  matchId="demo"
+                  key={selectedMatchId}
+                  matchId={selectedMatchId}
                   user={user}
                   token={token}
                   onSignIn={() => setLoginOpen(true)}
@@ -427,7 +516,8 @@ export default function App() {
               <section className="card chat-card" aria-label="Fan chat">
                 <h2>Fan chat</h2>
                 <ChatPanel
-                  matchId="demo"
+                  key={selectedMatchId}
+                  matchId={selectedMatchId}
                   user={user}
                   token={token}
                   liveMessages={liveMessages}

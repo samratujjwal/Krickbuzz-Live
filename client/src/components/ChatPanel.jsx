@@ -60,7 +60,7 @@ function unwrap(entry) {
   return entry.type === "chat" && entry.message ? entry.message : entry;
 }
 
-export default function ChatPanel({ matchId = "demo", user, token, liveMessages = [], onSignIn }) {
+export default function ChatPanel({ matchId, user, token, liveMessages = [], onSignIn }) {
   const [history, setHistory] = useState([]);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");

@@ -42,10 +42,10 @@ function commentaryFor(outcome, batter, bowler, state) {
   return `${batter} places ${bowler} into the gap and comes back for ${outcome.batRuns}.`;
 }
 
-export function applyOutcome(previous, outcome) {
+export function applyOutcome(previous, outcome, teams = TEAMS) {
   const state = structuredClone(previous);
-  const battingTeam = TEAMS[state.battingTeamIndex];
-  const bowlingTeam = TEAMS[1 - state.battingTeamIndex];
+  const battingTeam = teams[state.battingTeamIndex];
+  const bowlingTeam = teams[1 - state.battingTeamIndex];
   const batter = battingTeam.players[state.strikerIndex];
   const bowler = bowlingTeam.players[state.bowlerIndex];
   const over = Math.floor(state.legalBalls / 6) + 1;

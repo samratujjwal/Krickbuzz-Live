@@ -1,11 +1,11 @@
 import { Router } from "express";
 import { Ball, Match } from "../models.js";
 import {
-  ensureDemoMatch,
-  isSimulatorPaused,
-  queueBall,
-  setSimulatorPaused
+  queueBallForMatch,
+  refreshMatchPaused,
+  setMatchPaused
 } from "../engine/simulator.js";
+import { ensureMatch, ensureRegisteredMatches } from "../engine/match-registry.js";
 import { ballView, matchView } from "../views.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 
@@ -13,10 +13,16 @@ export const matchesRouter = Router();
 
 matchesRouter.get("/", async (req, res, next) => {
   try {
-    const demo = await ensureDemoMatch();
-    const matches = await Match.find().sort({ _id: 1 });
-    const ordered = [demo, ...matches.filter((match) => match._id !== "demo")];
-    res.json({ matches: ordered.map(matchView) });
+    const registered = await ensureRegisteredMatches();
+    const pausedStates = await Promise.all(
+      registered.map((match) => refreshMatchPaused(match._id))
+    );
+    res.json({
+      matches: registered.map((match, index) => ({
+        ...matchView(match),
+        paused: pausedStates[index]
+      }))
+    });
   } catch (error) {
     next(error);
   }
@@ -24,8 +30,7 @@ matchesRouter.get("/", async (req, res, next) => {
 
 matchesRouter.get("/:id", async (req, res, next) => {
   try {
-    if (req.params.id === "demo") await ensureDemoMatch();
-    const match = await Match.findById(req.params.id);
+    const match = await ensureMatch(req.params.id);
     if (!match) return res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found" } });
     return res.json({ match: matchView(match) });
   } catch (error) {
@@ -35,8 +40,7 @@ matchesRouter.get("/:id", async (req, res, next) => {
 
 matchesRouter.get("/:id/balls", async (req, res, next) => {
   try {
-    if (req.params.id === "demo") await ensureDemoMatch();
-    const match = await Match.findById(req.params.id);
+    const match = await ensureMatch(req.params.id);
     if (!match) return res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found" } });
     const since = req.query.since === undefined ? null : Number(req.query.since);
     const limit = Math.min(Math.max(Number(req.query.limit || 200), 1), 500);
@@ -61,16 +65,17 @@ matchesRouter.post("/:id/simulate", requireAuth, requireRole("admin"), async (re
         error: { code: "VALIDATION_ERROR", message: "Action must be ball, pause, or resume" }
       });
     }
-    const match = await Match.findById(req.params.id);
+    const match = await ensureMatch(req.params.id);
     if (!match) return res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found" } });
-    if (action === "pause") setSimulatorPaused(true);
-    if (action === "resume") setSimulatorPaused(false);
-    if (action === "ball") await queueBall();
+    if (action === "pause") await setMatchPaused(req.params.id, true);
+    if (action === "resume") await setMatchPaused(req.params.id, false);
+    if (action === "ball") await queueBallForMatch(req.params.id);
     const updated = await Match.findById(req.params.id);
     const latestBall = await Ball.findOne({ matchId: req.params.id }).sort({ seq: -1 });
+    const paused = await refreshMatchPaused(req.params.id);
     return res.json({
       action,
-      paused: isSimulatorPaused(),
+      paused,
       match: matchView(updated),
       ball: latestBall ? ballView(latestBall) : null
     });

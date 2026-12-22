@@ -1,33 +1,118 @@
-import { Ball, Counter, Match } from "../models.js";
-import { TEAMS } from "./teams.js";
+import { Ball, Counter } from "../models.js";
 import { applyOutcome, createInnings, oversText, randomOutcome } from "./scoring.js";
+import {
+  DEMO_MATCH_ID,
+  ensureMatch,
+  ensureRegisteredMatches,
+  teamsForMatch
+} from "./match-registry.js";
 import { handleBallForPredictions } from "../services/predictions.js";
+import {
+  buildMatchResult,
+  flushPendingMatchResult,
+  flushPendingMatchResults,
+  inningsScore
+} from "../services/tournament-results.js";
 import { enrichBall } from "../ai/commentary.js";
+import { getLeaderElection, pausedKey } from "./leader.js";
 
-let timer = null;
-let queue = Promise.resolve();
+export { ensureDemoMatch, ensureMatch, ensureRegisteredMatches } from "./match-registry.js";
+
+let timers = [];
+let running = false;
+let runningMatchIds = [];
+let startGeneration = 0;
+const matchQueues = new Map();
+const tickPending = new Set();
+const pauseStates = new Map();
 let publishBall = () => {};
-let paused = false;
 
 export function setBallPublisher(fn) {
   publishBall = fn;
 }
 
-export function setSimulatorPaused(value) {
-  paused = Boolean(value);
-  return paused;
+function leaderStore() {
+  const election = getLeaderElection();
+  return election ? election.store : null;
+}
+
+function pauseState(matchId) {
+  let state = pauseStates.get(matchId);
+  if (!state) {
+    state = { paused: false, pendingWrite: null, errorLogged: false };
+    pauseStates.set(matchId, state);
+  }
+  return state;
+}
+
+async function flushPauseWrite(store, matchId, state) {
+  if (!store || state.pendingWrite === null) return true;
+  const value = state.pendingWrite;
+  try {
+    if (value) await store.set(pausedKey(matchId), "1");
+    else await store.del(pausedKey(matchId));
+  } catch (error) {
+    if (!state.errorLogged) {
+      state.errorLogged = true;
+      console.warn(
+        `Shared pause state unavailable for ${matchId}, keeping local pause state: ${
+          error && error.message ? error.message : error
+        }`
+      );
+    }
+    return false;
+  }
+  state.errorLogged = false;
+  if (state.pendingWrite === value) state.pendingWrite = null;
+  return true;
+}
+
+async function refreshPaused(store, matchId, state) {
+  if (!store) return state.paused;
+  if (state.pendingWrite !== null) {
+    const flushed = await flushPauseWrite(store, matchId, state);
+    if (!flushed) return state.paused;
+  }
+  try {
+    const value = await store.get(pausedKey(matchId));
+    state.paused = value === "1";
+  } catch {
+    return state.paused;
+  }
+  return state.paused;
+}
+
+export async function setMatchPaused(matchId, value) {
+  const state = pauseState(matchId);
+  state.paused = Boolean(value);
+  const store = leaderStore();
+  if (!store) {
+    state.pendingWrite = null;
+    return state.paused;
+  }
+  state.pendingWrite = state.paused;
+  await flushPauseWrite(store, matchId, state);
+  return state.paused;
+}
+
+export function isMatchPaused(matchId) {
+  return pauseState(matchId).paused;
+}
+
+export async function refreshMatchPaused(matchId) {
+  return refreshPaused(leaderStore(), matchId, pauseState(matchId));
+}
+
+export async function setSimulatorPaused(value) {
+  return setMatchPaused(DEMO_MATCH_ID, value);
 }
 
 export function isSimulatorPaused() {
-  return paused;
+  return isMatchPaused(DEMO_MATCH_ID);
 }
 
-export async function ensureDemoMatch() {
-  let match = await Match.findById("demo");
-  if (!match) {
-    match = await Match.create({ _id: "demo", innings: createInnings(1, 0) });
-  }
-  return match;
+export async function refreshSimulatorPaused() {
+  return refreshMatchPaused(DEMO_MATCH_ID);
 }
 
 async function nextSeq(matchId) {
@@ -39,17 +124,18 @@ async function nextSeq(matchId) {
   return counter.value;
 }
 
-async function advanceAfterInnings(match) {
+async function advanceAfterInnings(match, teams) {
   const finished = match.innings;
   if (finished.number === 1) {
-    match.firstInningsScore = `${TEAMS[finished.battingTeamIndex].code} ${finished.runs}/${finished.wickets} (${oversText(finished.legalBalls)} ov)`;
+    match.firstInningsScore = `${teams[finished.battingTeamIndex].code} ${finished.runs}/${finished.wickets} (${oversText(finished.legalBalls)} ov)`;
+    match.firstInnings = inningsScore(teams[finished.battingTeamIndex], finished);
     match.innings = createInnings(2, 1 - finished.battingTeamIndex, finished.runs + 1);
     match.status = "innings_break";
     match.breakTicksLeft = 2;
     match.result = null;
   } else {
-    const chasing = TEAMS[finished.battingTeamIndex];
-    const defending = TEAMS[1 - finished.battingTeamIndex];
+    const chasing = teams[finished.battingTeamIndex];
+    const defending = teams[1 - finished.battingTeamIndex];
     if (finished.runs >= finished.target) {
       match.result = `${chasing.name} won by ${10 - finished.wickets} wickets`;
     } else if (finished.runs === finished.target - 1) {
@@ -59,15 +145,20 @@ async function advanceAfterInnings(match) {
     }
     match.status = "innings_break";
     match.breakTicksLeft = 4;
+    match.pendingResult = await buildMatchResult(match, teams, finished, match.result);
     match.matchNumber += 1;
     match.firstInningsScore = null;
+    match.firstInnings = null;
     match.innings = createInnings(1, match.matchNumber % 2 === 0 ? 1 : 0);
   }
   await match.save();
+  await flushPendingMatchResult(match);
 }
 
-export async function simulateOneBall(outcome = randomOutcome()) {
-  const match = await ensureDemoMatch();
+export async function simulateOneBallForMatch(matchId, outcome = randomOutcome()) {
+  const match = await ensureMatch(matchId);
+  if (!match) throw new Error(`Match not found: ${matchId}`);
+  if (match.pendingResult) await flushPendingMatchResult(match);
   if (match.status === "innings_break") {
     if (match.breakTicksLeft > 0) {
       match.breakTicksLeft -= 1;
@@ -77,8 +168,9 @@ export async function simulateOneBall(outcome = randomOutcome()) {
     match.status = "live";
     await match.save();
   }
+  const teams = teamsForMatch(match);
   const inningsState = match.innings.toObject ? match.innings.toObject() : match.innings;
-  const { state, ball, inningsComplete } = applyOutcome(inningsState, outcome);
+  const { state, ball, inningsComplete } = applyOutcome(inningsState, outcome, teams);
   const seq = await nextSeq(match._id);
   const savedBall = await Ball.create({
     matchId: match._id,
@@ -95,34 +187,85 @@ export async function simulateOneBall(outcome = randomOutcome()) {
   publishBall(savedBall.toObject(), match.toObject());
   enrichBall(savedBall.toObject(), match.toObject()).catch(() => {});
   await handleBallForPredictions(savedBall.toObject(), inningsComplete);
-  if (inningsComplete) await advanceAfterInnings(match);
+  if (inningsComplete) await advanceAfterInnings(match, teams);
   return savedBall;
 }
 
-export function queueBall(outcome) {
-  queue = queue.then(() => simulateOneBall(outcome)).catch((error) => {
-    console.error("Simulator tick failed", error);
-  });
-  return queue;
+export async function simulateOneBall(outcome = randomOutcome()) {
+  return simulateOneBallForMatch(DEMO_MATCH_ID, outcome);
 }
 
-function queueTick() {
-  queue = queue
-    .then(() => (paused ? null : simulateOneBall()))
-    .catch((error) => {
-      console.error("Simulator tick failed", error);
-    });
-  return queue;
+function enqueueForMatch(matchId, task) {
+  const previous = matchQueues.get(matchId) || Promise.resolve();
+  const tail = previous.then(task).catch((error) => {
+    console.error("Simulator tick failed", error);
+  });
+  matchQueues.set(matchId, tail);
+  return tail;
+}
+
+function queueBarrier() {
+  return Promise.all([...matchQueues.values()]);
+}
+
+export function queueBallForMatch(matchId, outcome) {
+  enqueueForMatch(matchId, () => simulateOneBallForMatch(matchId, outcome));
+  return queueBarrier();
+}
+
+export function queueBall(outcome) {
+  return queueBallForMatch(DEMO_MATCH_ID, outcome);
+}
+
+export function requestMatchTick(matchId) {
+  if (!running || tickPending.has(matchId)) return queueBarrier();
+  tickPending.add(matchId);
+  enqueueForMatch(matchId, async () => {
+    try {
+      const election = getLeaderElection();
+      await refreshPaused(election ? election.store : null, matchId, pauseState(matchId));
+      if (election && !election.isLeader()) return null;
+      if (pauseState(matchId).paused) return null;
+      return await simulateOneBallForMatch(matchId);
+    } finally {
+      tickPending.delete(matchId);
+    }
+  });
+  return queueBarrier();
+}
+
+export function requestSimulatorTick() {
+  if (!running) return queueBarrier();
+  for (const matchId of runningMatchIds) requestMatchTick(matchId);
+  return queueBarrier();
 }
 
 export async function startSimulator(intervalMs) {
-  await ensureDemoMatch();
-  if (timer) return;
-  timer = setInterval(queueTick, intervalMs);
-  queueTick();
+  if (running) return;
+  const generation = startGeneration;
+  const matches = await ensureRegisteredMatches();
+  if (running || generation !== startGeneration) return;
+  await flushPendingMatchResults();
+  if (running || generation !== startGeneration) return;
+  running = true;
+  runningMatchIds = matches.map((match) => match._id);
+  matches.forEach((match, index) => {
+    const matchId = match._id;
+    const offsetMs = Math.round((intervalMs * index) / matches.length);
+    const begin = () => {
+      if (!running) return;
+      requestMatchTick(matchId);
+      timers.push(setInterval(() => requestMatchTick(matchId), intervalMs));
+    };
+    if (offsetMs === 0) begin();
+    else timers.push(setTimeout(begin, offsetMs));
+  });
 }
 
 export function stopSimulator() {
-  if (timer) clearInterval(timer);
-  timer = null;
+  startGeneration += 1;
+  running = false;
+  runningMatchIds = [];
+  for (const timer of timers) clearTimeout(timer);
+  timers = [];
 }

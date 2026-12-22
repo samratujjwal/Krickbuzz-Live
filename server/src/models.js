@@ -24,15 +24,69 @@ const inningsSchema = new mongoose.Schema({
   lastWicket: { type: String, default: null }
 }, { _id: false });
 
+function inningsScoreFields() {
+  return {
+    teamCode: { type: String, required: true },
+    teamName: { type: String, required: true },
+    runs: { type: Number, required: true },
+    wickets: { type: Number, default: null },
+    legalBalls: { type: Number, default: null },
+    overs: { type: String, default: null }
+  };
+}
+
+function matchResultFields() {
+  return {
+    matchId: { type: String, required: true },
+    matchNumber: { type: Number, required: true },
+    teamCodes: { type: [String], required: true },
+    innings: {
+      type: [new mongoose.Schema(inningsScoreFields(), { _id: false })],
+      required: true
+    },
+    winnerCode: { type: String, default: null },
+    tied: { type: Boolean, required: true },
+    marginType: { type: String, enum: ["runs", "wickets", "tie"], required: true },
+    marginValue: { type: Number, required: true },
+    target: { type: Number, required: true },
+    resultText: { type: String, required: true },
+    completedAt: { type: Date, required: true }
+  };
+}
+
+const matchResultSchema = new mongoose.Schema(matchResultFields(), {
+  timestamps: true,
+  collection: "matchResults"
+});
+
+matchResultSchema.index({ matchId: 1, matchNumber: 1 }, { unique: true });
+matchResultSchema.index({ completedAt: -1 });
+
 const matchSchema = new mongoose.Schema({
   _id: { type: String, required: true },
+  teamCodes: {
+    type: [String],
+    default: undefined,
+    validate: {
+      validator: (value) => value === undefined || value.length === 2,
+      message: "teamCodes must contain exactly two team codes"
+    }
+  },
   matchNumber: { type: Number, default: 1 },
   status: { type: String, enum: ["live", "innings_break", "completed"], default: "live" },
   breakTicksLeft: { type: Number, default: 0 },
   result: { type: String, default: null },
   currentSeq: { type: Number, default: 0 },
   innings: { type: inningsSchema, default: () => ({}) },
-  firstInningsScore: { type: String, default: null }
+  firstInningsScore: { type: String, default: null },
+  firstInnings: {
+    type: new mongoose.Schema(inningsScoreFields(), { _id: false }),
+    default: null
+  },
+  pendingResult: {
+    type: new mongoose.Schema(matchResultFields(), { _id: false }),
+    default: null
+  }
 }, { timestamps: true });
 
 const ballSchema = new mongoose.Schema({
@@ -98,6 +152,7 @@ const aiQuotaSchema = new mongoose.Schema({
 export const AiQuota = mongoose.models.AiQuota || mongoose.model("AiQuota", aiQuotaSchema);
 export const User = mongoose.models.User || mongoose.model("User", userSchema);
 export const Match = mongoose.models.Match || mongoose.model("Match", matchSchema);
+export const MatchResult = mongoose.models.MatchResult || mongoose.model("MatchResult", matchResultSchema);
 export const Ball = mongoose.models.Ball || mongoose.model("Ball", ballSchema);
 export const Prediction = mongoose.models.Prediction || mongoose.model("Prediction", predictionSchema);
 export const ChatMessage = mongoose.models.ChatMessage || mongoose.model("ChatMessage", chatMessageSchema);

@@ -3,7 +3,8 @@
 A real-time cricket match centre with a self-built ball simulator, built solo for
 the AccioJob India AI Open (Round 2, Full Stack Developer, Build level).
 Constraints that shaped every decision: zero budget, six days, one always-live
-demo match (`demo`, a ball at least every 3 seconds, looping forever), a live
+demo match (`demo`, a ball at least every 3 seconds, looping forever; the
+backend can run up to 3 live matches via `MATCH_COUNT`, default 1), a live
 link that must stay up until 31 Jan, and an external test contract that connects
 50 WebSocket clients and expects every ball within 1 second.
 
@@ -77,16 +78,23 @@ server/src/
   app.js              Express app, route mounting, static frontend, error handler
   config.js           env parsing; production refuses to boot without MONGODB_URI + JWT_SECRET
   db.js               Mongoose connection (in-memory Mongo fallback in dev only)
-  models.js           User, Match, Ball, Prediction, ChatMessage, Counter, AiQuota
+  models.js           User, Match, Ball, Prediction, ChatMessage, Counter, AiQuota, MatchResult
+  redis.js            optional Redis client; unset REDIS_URL = in-memory behaviour
+  rate-limit.js       sliding-window limiter, shared via Redis when configured
   seed.js             idempotent fan/admin seed users from env
   views.js            API response shaping (ball/match/user views)
   middleware/auth.js  requireAuth, optionalAuth, requireRole
   engine/
     scoring.js        pure scoring engine: legal balls, overs, strike, innings
     simulator.js      tick loop, pause/resume, persist-before-publish, loop reset
-    teams.js          fictional squads
+    match-registry.js up to 3 live matches, isolated rooms/sequences
+    leader.js         Redis leader election: one simulator writer across instances
+    teams.js          fictional squads (66 players across 6 teams)
   realtime/hub.js     WS rooms, snapshot, replay-then-live, fan-out, heartbeat
+  realtime/fanout.js  Redis pub/sub fan-out with exactly-once delivery
   services/predictions.js  locking checks, idempotent scoring, leaderboard
+  services/leaderboard-cache.js  Redis sorted-set cache, Mongo fallback
+  services/tournament-results.js permanent result per finished match
   ai/
     gateway.js        provider calls, timeout, circuit breaker, quota, guardrail
     commentary.js     big-moment detection, async enrichment, broadcast update
@@ -98,8 +106,10 @@ client/src/
   components/         PredictCard, Leaderboard, ChatPanel, AskPanel,
                       AdminControls, LoginSheet
   styles.css          token-based CSS, mobile-first, reduced-motion support
-tests/                39 tests across 9 files (scoring, api, realtime,
-                      realtime-edge, predictions, chat, ask, ai)
+tests/                216 tests across 18 files with Redis (201 passed,
+                      15 skipped without): core suites plus config, redis,
+                      fanout, leader, rate-limit, leaderboard-cache,
+                      match-registry, multi-match-simulator, tournament-results
 ```
 
 ## 5. Data model
@@ -126,6 +136,9 @@ tests/                39 tests across 9 files (scoring, api, realtime,
   loops.
 - **aiQuota** — one document per day (`_id` = date), call count claimed
   atomically under the daily cap before any provider call.
+- **matchResults** — one permanent document per finished match (teams, both
+  innings, winner, margin, result text), written idempotently; the points
+  table is derived from these.
 
 Ball retention: the simulator writes ~28,800 balls/day against a 512 MB free
 cluster, so every 100 balls the simulator prunes to roughly the last 5,000
@@ -240,19 +253,29 @@ call per ball, and the feed must never wait on a model. So:
 - **Free-tier sleep:** keep-alive ping every 10 minutes; the simulator itself
   keeps the database active.
 
-## 12. Scaling path (what breaks first at 100,000 fans)
+## 12. Scaling: built layer, and what breaks first at 100,000 fans
 
-The single process fan-out and the single simulator writer are the first
-limits, in that order. The path: move the hub behind Redis pub/sub so multiple
-instances share match rooms (the brief's G1), keep exactly one simulator
-writer (leader election or a dedicated worker), shard rooms by match, and put
-the leaderboard behind a cache invalidated on scoring. Persist-before-publish
-and the `seq` contract survive all of that unchanged — they are the interface
+The first scaling layer is built and tested, behind `REDIS_URL` (the brief's
+G1): Redis pub/sub fan-out so multiple instances share match rooms with
+exactly-once delivery, leader election so exactly one instance ticks the
+simulator, shared atomic rate limits, and a Redis sorted-set leaderboard
+cache that self-heals from MongoDB. Without `REDIS_URL` every one of these
+falls back to the original in-memory behaviour, so the single free instance
+needs no Redis. Multi-match is likewise built: up to 3 live matches
+(`MATCH_COUNT`, default 1) with isolated rooms, sequences, and a permanent
+results store; the switcher UI is the next step.
+
+What still breaks first at 100,000 fans: per-instance socket count and
+fan-out bandwidth, then the single simulator writer's database writes. The
+next path is more instances behind the pub/sub layer, rooms sharded by
+match, and a dedicated simulator worker. Persist-before-publish and the
+`seq` contract survive all of that unchanged — they are the interface
 clients depend on, not implementation details.
 
 ## 13. Testing
 
-39 tests, 9 files, all runnable keyless against an isolated test database:
+216 tests, 18 files with Redis (201 passed, 15 skipped without it), all
+runnable keyless against an isolated test database. Core coverage:
 pure scoring engine (legal balls, strike rotation, innings end), API contract
 including 401/403/409/422/423/429 paths, realtime replay ordering and
 50-client fan-out within 1 second, prediction locking/scoring idempotency,
@@ -317,9 +340,9 @@ in the README.
 - Native `ws` over Socket.IO: the contract path is `/ws`.
 - Template-first AI over LLM-every-ball: free quota cannot cover 28,800
   balls/day, and a feed that waits on a model is a feed that stalls.
-- G1 (Redis pub/sub, two instances) is designed in section 12 but **not
-  shipped**: it cannot be verified on one free instance, and an
-  unverifiable claim is worth less than an honest design. G2 and the named
-  bonuses are likewise not built and not claimed.
+- G1 (Redis pub/sub, two instances) is built and test-proven (section 12)
+  but not exercised on the live link: the free tier runs one instance, so
+  production runs without `REDIS_URL` and the in-memory fallbacks carry it.
+  G2 and the named bonuses are not built and not claimed.
 - Rich response objects where the brief under-specifies shapes: extra
   correct fields do not fail strict clients; missing fields do.

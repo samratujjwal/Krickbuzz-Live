@@ -49,7 +49,7 @@ const styles = {
   error: { margin: 0, fontSize: 15, color: "#f5c8c4" }
 };
 
-export default function AdminControls({ matchId = "demo", token }) {
+export default function AdminControls({ matchId, token }) {
   const [paused, setPaused] = useState(false);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -77,7 +77,7 @@ export default function AdminControls({ matchId = "demo", token }) {
       if (action === "ball") {
         setMessage(data.ball ? `Ball bowled. Sequence ${data.ball.seq}.` : "Ball bowled.");
       } else if (action === "pause") {
-        setMessage("Simulator paused. The demo match is holding.");
+        setMessage("Simulator paused. This match is holding.");
       } else {
         setMessage("Simulator resumed. Balls every 3 seconds.");
       }

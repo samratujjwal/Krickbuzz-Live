@@ -1,7 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Match } from "../models.js";
-import { ensureDemoMatch } from "../engine/simulator.js";
+import { ensureMatch } from "../engine/match-registry.js";
 import { requireAuth } from "../middleware/auth.js";
 import { askMatch } from "../ai/ask.js";
 
@@ -19,8 +18,7 @@ askRouter.post("/:id/ask", requireAuth, async (req, res, next) => {
         error: { code: "VALIDATION_ERROR", message: parsed.error.issues[0]?.message || "Invalid question" }
       });
     }
-    if (req.params.id === "demo") await ensureDemoMatch();
-    const match = await Match.findById(req.params.id);
+    const match = await ensureMatch(req.params.id);
     if (!match) {
       return res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found" } });
     }

@@ -8,23 +8,25 @@ import { matchesRouter } from "./routes/matches.js";
 import { predictionsRouter } from "./routes/predictions.js";
 import { chatRouter } from "./routes/chat.js";
 import { askRouter } from "./routes/ask.js";
+import { tournamentRouter } from "./routes/tournament.js";
+import { getAuthRateLimiter } from "./rate-limit.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(here, "../../client/dist");
 
-const authAttempts = new Map();
-
-function authRateLimit(req, res, next) {
+async function authRateLimit(req, res, next) {
   if (process.env.NODE_ENV !== "production" || req.method !== "POST") return next();
-  const now = Date.now();
   const key = req.ip || req.socket.remoteAddress || "unknown";
-  const recent = (authAttempts.get(key) || []).filter((time) => now - time < 60000);
-  if (recent.length >= 10) {
+  let limitCheck;
+  try {
+    limitCheck = await getAuthRateLimiter().check(key);
+  } catch {
+    return next();
+  }
+  if (!limitCheck.allowed) {
     res.set("Retry-After", "60");
     return res.status(429).json({ error: { code: "RATE_LIMITED", message: "Too many attempts, try again in a minute" } });
   }
-  recent.push(now);
-  authAttempts.set(key, recent);
   return next();
 }
 
@@ -37,8 +39,8 @@ export function createApp() {
       directives: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
-        fontSrc: ["'self'", "https://fonts.gstatic.com"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        fontSrc: ["'self'"],
         imgSrc: ["'self'", "data:"],
         connectSrc: ["'self'", "ws:", "wss:"],
         objectSrc: ["'none'"],
@@ -59,6 +61,7 @@ export function createApp() {
   app.use("/api/matches", askRouter);
   app.use("/api/matches", predictionsRouter);
   app.use("/api/matches", matchesRouter);
+  app.use("/api/tournament", tournamentRouter);
   app.use("/api", (req, res) => {
     res.status(404).json({ error: { code: "NOT_FOUND", message: "API route not found" } });
   });

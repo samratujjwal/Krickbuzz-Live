@@ -1,10 +1,11 @@
-import { TEAMS } from "./engine/teams.js";
+import { teamsForMatch } from "./engine/match-registry.js";
 import { oversText } from "./engine/scoring.js";
 
 export function matchView(match) {
   const innings = match.innings;
-  const batting = TEAMS[innings.battingTeamIndex];
-  const bowling = TEAMS[1 - innings.battingTeamIndex];
+  const teams = teamsForMatch(match);
+  const batting = teams[innings.battingTeamIndex];
+  const bowling = teams[1 - innings.battingTeamIndex];
   const overs = innings.legalBalls / 6;
   const crr = overs > 0 ? Number((innings.runs / overs).toFixed(2)) : 0;
   const ballsLeft = 120 - innings.legalBalls;
@@ -16,7 +17,7 @@ export function matchView(match) {
     matchNumber: match.matchNumber,
     status: match.status,
     result: match.result,
-    teams: TEAMS.map((team) => ({ code: team.code, name: team.name })),
+    teams: teams.map((team) => ({ code: team.code, name: team.name })),
     battingTeam: batting.code,
     bowlingTeam: bowling.code,
     innings: innings.number,

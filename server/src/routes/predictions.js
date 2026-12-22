@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
-import { Ball, Match, Prediction } from "../models.js";
-import { ensureDemoMatch } from "../engine/simulator.js";
+import { Ball, Prediction } from "../models.js";
+import { ensureMatch } from "../engine/match-registry.js";
 import { optionalAuth, requireAuth } from "../middleware/auth.js";
 import {
   BUCKETS,
@@ -19,8 +19,7 @@ const predictionSchema = z.object({
 export const predictionsRouter = Router();
 
 async function loadMatch(id) {
-  if (id === "demo") await ensureDemoMatch();
-  return Match.findById(id);
+  return ensureMatch(id);
 }
 
 function matchNotFound(res) {

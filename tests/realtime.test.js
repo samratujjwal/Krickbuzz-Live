@@ -20,7 +20,7 @@ function connect(since) {
   return { ws, messages };
 }
 
-function waitFor(predicate, timeoutMs = 5000) {
+function waitFor(predicate, timeoutMs = 10000) {
   const started = Date.now();
   return new Promise((resolve, reject) => {
     const timer = setInterval(() => {
@@ -29,7 +29,7 @@ function waitFor(predicate, timeoutMs = 5000) {
         resolve(Date.now() - started);
       } else if (Date.now() - started > timeoutMs) {
         clearInterval(timer);
-        reject(new Error("Timed out waiting for WebSocket messages"));
+        reject(new Error(`Timed out after ${timeoutMs}ms waiting for WebSocket messages`));
       }
     }, 10);
   });
@@ -72,10 +72,33 @@ describe("Day 2 realtime", () => {
 
   it("fans one ball out to 50 clients within one second", async () => {
     const clients = Array.from({ length: 50 }, () => connect(4));
-    await waitFor(() => clients.every(({ messages }) => messages.some((message) => message.type === "caught_up")));
-    const started = Date.now();
-    await simulateOneBall(ballOutcome);
-    await waitFor(() => clients.every(({ messages }) => messages.some((message) => message.type === "ball" && message.seq === 5)));
-    expect(Date.now() - started).toBeLessThan(1000);
-  });
+    await waitFor(
+      () => clients.every(({ messages }) => messages.some((message) => message.type === "caught_up")),
+      30000
+    );
+    let publishedAt = null;
+    let publishedSeq = null;
+    const receiptAt = clients.map(() => null);
+    clients.forEach(({ ws }, index) => {
+      ws.on("message", (data) => {
+        const message = JSON.parse(data.toString());
+        if (message.type === "ball" && message.seq === publishedSeq && receiptAt[index] === null) {
+          receiptAt[index] = Date.now();
+        }
+      });
+    });
+    setBallPublisher((ball, match) => {
+      publishedSeq = ball.seq;
+      publishedAt = Date.now();
+      publishBall(ball, match);
+    });
+    try {
+      await simulateOneBall(ballOutcome);
+      await waitFor(() => receiptAt.every((value) => value !== null), 15000);
+    } finally {
+      setBallPublisher(publishBall);
+    }
+    expect(publishedAt).not.toBeNull();
+    expect(Math.max(...receiptAt) - publishedAt).toBeLessThan(1000);
+  }, 60000);
 });

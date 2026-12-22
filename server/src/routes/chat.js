@@ -1,32 +1,15 @@
 import { Router } from "express";
 import { z } from "zod";
-import { ChatMessage, Match } from "../models.js";
-import { ensureDemoMatch } from "../engine/simulator.js";
+import { ChatMessage } from "../models.js";
+import { ensureMatch } from "../engine/match-registry.js";
 import { requireAuth } from "../middleware/auth.js";
 import { moderate } from "../ai/moderation.js";
 import { publishMessage } from "../realtime/hub.js";
+import { getChatRateLimiter } from "../rate-limit.js";
 
 const chatSchema = z.object({
   text: z.string().trim().min(1).max(280)
 });
-
-const RATE_LIMIT = 5;
-const RATE_WINDOW_MS = 10000;
-const attemptsByUser = new Map();
-
-function checkRateLimit(userId, now = Date.now()) {
-  const key = userId.toString();
-  const recent = (attemptsByUser.get(key) || []).filter(
-    (timestamp) => now - timestamp < RATE_WINDOW_MS
-  );
-  if (recent.length >= RATE_LIMIT) {
-    attemptsByUser.set(key, recent);
-    return Math.max(1, Math.ceil((RATE_WINDOW_MS - (now - recent[0])) / 1000));
-  }
-  recent.push(now);
-  attemptsByUser.set(key, recent);
-  return 0;
-}
 
 export function chatMessageView(message) {
   return {
@@ -40,8 +23,7 @@ export function chatMessageView(message) {
 }
 
 async function findMatch(req, res) {
-  if (req.params.id === "demo") await ensureDemoMatch();
-  const match = await Match.findById(req.params.id);
+  const match = await ensureMatch(req.params.id);
   if (!match) {
     res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found" } });
     return null;
@@ -76,11 +58,16 @@ chatRouter.post("/:id/chat", requireAuth, async (req, res, next) => {
         error: { code: "VALIDATION_ERROR", message: parsed.error.issues[0]?.message || "Invalid message" }
       });
     }
-    const retryAfter = checkRateLimit(req.user._id);
-    if (retryAfter > 0) {
-      res.set("Retry-After", String(retryAfter));
+    let limitCheck;
+    try {
+      limitCheck = await getChatRateLimiter().check(req.user._id.toString());
+    } catch {
+      limitCheck = { allowed: true, retryAfterSeconds: 0 };
+    }
+    if (!limitCheck.allowed) {
+      res.set("Retry-After", String(limitCheck.retryAfterSeconds));
       return res.status(429).json({
-        error: { code: "RATE_LIMITED", message: `Too many messages. Try again in ${retryAfter} seconds.` }
+        error: { code: "RATE_LIMITED", message: `Too many messages. Try again in ${limitCheck.retryAfterSeconds} seconds.` }
       });
     }
     const verdict = moderate(parsed.data.text);

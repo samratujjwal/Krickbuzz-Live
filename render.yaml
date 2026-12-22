@@ -15,6 +15,12 @@ services:
         value: "3000"
       - key: AI_DAILY_CAP
         value: "300"
+      - key: MATCH_COUNT
+        value: "1"
+      - key: TOURNAMENT_ENABLED
+        value: "false"
+      - key: REDIS_URL
+        sync: false
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET

@@ -1,4 +1,5 @@
 import { Ball, Prediction, User } from "../models.js";
+import { getLeaderboardCache } from "./leaderboard-cache.js";
 
 export const BUCKETS = ["0-5", "6-10", "11+"];
 
@@ -51,6 +52,11 @@ async function rankedUsers() {
 }
 
 export async function leaderboardData(userId = null) {
+  try {
+    const cached = await getLeaderboardCache().read(userId, 50);
+    if (cached) return cached;
+  } catch {
+  }
   const ranked = await rankedUsers();
   const mine = userId ? ranked.find((entry) => entry.userId === userId.toString()) : null;
   return {
@@ -105,7 +111,12 @@ export async function scoreOver(matchId, matchNumber, innings, over) {
     if (transition) {
       scored += 1;
       if (points > 0) {
-        await User.updateOne({ _id: prediction.userId }, { $inc: { totalPoints: points } });
+        const user = await User.findOneAndUpdate(
+          { _id: prediction.userId },
+          { $inc: { totalPoints: points } },
+          { returnDocument: "after" }
+        ).lean();
+        if (user) await getLeaderboardCache().update(user);
       }
     }
   }

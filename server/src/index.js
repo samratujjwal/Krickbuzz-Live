@@ -3,13 +3,27 @@ import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { connectDb, disconnectDb } from "./db.js";
 import { seedUsers } from "./seed.js";
-import { setBallPublisher, startSimulator, stopSimulator } from "./engine/simulator.js";
+import {
+  requestSimulatorTick,
+  setBallPublisher,
+  startSimulator,
+  stopSimulator
+} from "./engine/simulator.js";
+import { initLeaderElection, stopLeaderElection } from "./engine/leader.js";
 import { attachHub, publishBall } from "./realtime/hub.js";
-import { Prediction } from "./models.js";
+import { MatchResult, Prediction } from "./models.js";
+import { closeRedis, initRedis } from "./redis.js";
+import { rebuildLeaderboardCacheWhenReady } from "./services/leaderboard-cache.js";
 
 await connectDb();
 await Prediction.syncIndexes();
+await MatchResult.syncIndexes();
 await seedUsers();
+initRedis();
+void rebuildLeaderboardCacheWhenReady();
+const leaderElection = initLeaderElection({
+  onBecomeLeader: () => requestSimulatorTick()
+});
 
 const server = http.createServer(createApp());
 const wss = attachHub(server);
@@ -25,7 +39,17 @@ async function shutdown(signal, exitCode = 0) {
   for (const ws of wss.clients) ws.terminate();
   const forced = setTimeout(() => process.exit(1), 10000);
   forced.unref();
+  try {
+    await stopLeaderElection();
+  } catch (error) {
+    console.error("Leader election shutdown failed", error);
+  }
   server.close(async () => {
+    try {
+      await closeRedis();
+    } catch (error) {
+      console.error("Redis disconnect failed", error);
+    }
     try {
       await disconnectDb();
     } catch (error) {
@@ -48,6 +72,15 @@ process.on("uncaughtException", (error) => {
 
 server.listen(config.port, async () => {
   console.log(`Krikbuzz Live running on http://localhost:${config.port}`);
+  await leaderElection.start();
   await startSimulator(config.ballIntervalMs);
-  console.log(`Simulator ticking every ${config.ballIntervalMs}ms, demo match is live`);
+  if (leaderElection.isLeader()) {
+    console.log(
+      `Simulator ticking every ${config.ballIntervalMs}ms, ${config.matchCount} match(es) live`
+    );
+  } else {
+    console.log(
+      `Simulator follower: waiting for leader lock, ${config.matchCount} match(es) live`
+    );
+  }
 });

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { User } from "../models.js";
 import { publicUser, requireAuth, signToken } from "../middleware/auth.js";
+import { getLeaderboardCache } from "../services/leaderboard-cache.js";
 
 const signupSchema = z.object({
   name: z.string().trim().min(2).max(60),
@@ -34,6 +35,7 @@ authRouter.post("/signup", async (req, res, next) => {
     }
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await User.create({ name, email, passwordHash, role: "fan" });
+    await getLeaderboardCache().update(user);
     return res.status(201).json({ token: signToken(user), user: publicUser(user) });
   } catch (error) {
     return next(error);

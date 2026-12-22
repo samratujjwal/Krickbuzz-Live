@@ -1,6 +1,6 @@
 import { Ball } from "../models.js";
 import { llmComplete, validateNumbers } from "./gateway.js";
-import { TEAMS } from "../engine/teams.js";
+import { teamsForMatch } from "../engine/match-registry.js";
 
 const MILESTONES = [50, 100, 150, 200, 250];
 
@@ -30,7 +30,7 @@ function factNumbers(ball) {
 export async function enrichBall(ball, match) {
   try {
     if (!isBigMoment(ball)) return null;
-    const battingTeam = match?.innings ? TEAMS[match.innings.battingTeamIndex]?.name : undefined;
+    const battingTeam = match?.innings ? teamsForMatch(match)[match.innings.battingTeamIndex]?.name : undefined;
     const facts = {
       batter: ball.batter,
       bowler: ball.bowler,

@@ -1,3 +1,39 @@
+@font-face {
+  font-family: "Barlow";
+  src: url("/fonts/barlow-400.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow";
+  src: url("/fonts/barlow-500.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow";
+  src: url("/fonts/barlow-600.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow";
+  src: url("/fonts/barlow-700.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("/fonts/barlowcond-700.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --ink: #0e241a;
   --pitch: #0b6b3a;
@@ -151,4 +187,43 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+
+.match-switcher { display: flex; gap: 12px; margin-top: 20px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.switcher-btn { flex: 1 0 230px; min-height: 84px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; padding: 12px 16px; border: 2px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.switcher-btn:hover { border-color: var(--pitch); }
+.switcher-btn.selected { background: var(--ink); border-color: var(--ink); color: #fff; box-shadow: inset 0 0 0 1px var(--pitch); }
+.switcher-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.switcher-teams { font-family: "Barlow Condensed", sans-serif; font-size: 22px; font-weight: 700; letter-spacing: .05em; }
+.switcher-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; letter-spacing: .06em; color: var(--muted); }
+.switcher-btn.selected .switcher-state { color: #b2cdbc; }
+.switcher-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--amber); flex: 0 0 auto; }
+.switcher-state.live { color: var(--live); }
+.switcher-btn.selected .switcher-state.live { color: #f5c8c4; }
+.switcher-state.live .switcher-dot { background: var(--live); }
+.switcher-score { font-size: 21px; font-weight: 700; line-height: 1.15; }
+.switcher-overs { font-size: 16px; font-weight: 600; color: var(--muted); }
+.switcher-btn.selected .switcher-overs { color: #b2cdbc; }
+.switcher-meta { font-size: 14px; font-weight: 600; color: var(--muted); }
+.switcher-btn.selected .switcher-meta { color: #b2cdbc; }
+.points-card h2 { margin: 0 0 8px; font-size: 26px; line-height: 1.15; }
+.points-note { margin: 8px 0 0; font-size: 16px; line-height: 1.4; }
+.points-error { margin: 10px 0 0; font-size: 15px; color: #962820; }
+.points-table { width: 100%; border-collapse: collapse; font-size: 16px; }
+.points-table th, .points-table td { padding: 9px 5px; border-top: 1px solid var(--line); text-align: right; white-space: nowrap; }
+.points-table thead th { border-top: 0; padding-top: 4px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.points-table th:nth-child(2), .points-table td:first-child { text-align: left; }
+.points-pos { font-family: "Barlow Condensed", sans-serif; font-size: 20px; font-weight: 700; color: var(--muted); }
+.points-team { font-weight: 600; }
+.points-code { font-weight: 700; color: var(--pitch-dark); }
+.points-name { display: block; font-size: 13px; font-weight: 500; color: var(--muted); white-space: normal; line-height: 1.25; }
+.points-pts { font-weight: 700; }
+
+@media (max-width: 480px) {
+  .match-switcher { margin-top: 14px; gap: 10px; }
+  .switcher-btn { flex-basis: 205px; min-height: 80px; padding: 10px 14px; }
+  .switcher-score { font-size: 20px; }
+  .points-table { font-size: 15px; }
+  .points-table th, .points-table td { padding: 8px 3px; }
+  .points-name { display: none; }
 }

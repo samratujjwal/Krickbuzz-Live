@@ -107,7 +107,7 @@ function evidenceLine(result) {
   return parts.join(" · ");
 }
 
-export default function AskPanel({ matchId = "demo", user, token, onSignIn }) {
+export default function AskPanel({ matchId, user, token, onSignIn }) {
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState(null);
   const [askedQuestion, setAskedQuestion] = useState("");
