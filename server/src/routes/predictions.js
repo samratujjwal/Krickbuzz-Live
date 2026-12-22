@@ -9,6 +9,7 @@ import {
   predictionTarget,
   predictionView
 } from "../services/predictions.js";
+import { captainLockState, captainView, currentCaptain } from "../services/captain.js";
 
 const predictionSchema = z.object({
   innings: z.number().int().min(1).max(2),
@@ -105,7 +106,11 @@ predictionsRouter.get("/:id/predictions/me", requireAuth, async (req, res, next)
       item.over === currentOver &&
       item.status !== "scored") || null;
     const lastResult = views.find((item) => item.status === "scored") || null;
-    const { me } = await leaderboardData(req.user._id);
+    const { me } = await leaderboardData(req.user._id, {
+      matchId: match._id,
+      matchNumber: match.matchNumber
+    });
+    const captainPick = await currentCaptain(req.user._id, match);
     return res.json({
       predictions: views,
       currentPrediction,
@@ -114,7 +119,10 @@ predictionsRouter.get("/:id/predictions/me", requireAuth, async (req, res, next)
       target,
       points: req.user.totalPoints || 0,
       rank: me ? me.rank : null,
-      me
+      me,
+      captain: captainView(captainPick),
+      captainLocked: captainLockState(match).locked ||
+        Boolean(captainPick && captainPick.status === "scored")
     });
   } catch (error) {
     return next(error);
@@ -125,7 +133,10 @@ predictionsRouter.get("/:id/leaderboard", optionalAuth, async (req, res, next) =
   try {
     const match = await loadMatch(req.params.id);
     if (!match) return matchNotFound(res);
-    const data = await leaderboardData(req.user ? req.user._id : null);
+    const data = await leaderboardData(req.user ? req.user._id : null, {
+      matchId: match._id,
+      matchNumber: match.matchNumber
+    });
     return res.json(data);
   } catch (error) {
     return next(error);

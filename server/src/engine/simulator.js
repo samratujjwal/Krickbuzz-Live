@@ -18,6 +18,10 @@ import {
   flushPendingInningsSummariesForMatch
 } from "../services/innings-summary.js";
 import { refreshPlayerStats } from "../services/player-stats.js";
+import {
+  flushPendingCaptainBonuses,
+  scoreCaptainBonuses
+} from "../services/captain.js";
 import { enrichBall } from "../ai/commentary.js";
 import { getLeaderElection, pausedKey } from "./leader.js";
 
@@ -131,6 +135,7 @@ async function nextSeq(matchId) {
 
 async function advanceAfterInnings(match, teams) {
   const finished = match.innings;
+  const completedMatchNumber = finished.number === 2 ? match.matchNumber : null;
   const pendingSummary = {
     matchNumber: match.matchNumber,
     innings: finished.number,
@@ -174,6 +179,19 @@ async function advanceAfterInnings(match, teams) {
   }
   await match.save();
   await flushPendingMatchResult(match);
+  if (completedMatchNumber !== null) {
+    try {
+      await scoreCaptainBonuses(match._id, completedMatchNumber, {
+        leaderboardMatchNumber: match.matchNumber
+      });
+    } catch (error) {
+      console.warn(
+        `Captain bonus scoring failed for ${match._id}:${completedMatchNumber}, will retry on a later tick: ${
+          error && error.message ? error.message : error
+        }`
+      );
+    }
+  }
   void flushPendingInningsSummariesForMatch(match).catch(() => {});
   void refreshPlayerStats().catch(() => {});
 }
@@ -182,6 +200,15 @@ export async function simulateOneBallForMatch(matchId, outcome = randomOutcome()
   const match = await ensureMatch(matchId);
   if (!match) throw new Error(`Match not found: ${matchId}`);
   if (match.pendingResult) await flushPendingMatchResult(match);
+  try {
+    await flushPendingCaptainBonuses(match);
+  } catch (error) {
+    console.warn(
+      `Pending captain bonus check failed for ${match._id}, will retry on a later tick: ${
+        error && error.message ? error.message : error
+      }`
+    );
+  }
   if (match.pendingSummaries && match.pendingSummaries.length) {
     void flushPendingInningsSummariesForMatch(match).catch(() => {});
   }
@@ -272,6 +299,12 @@ export async function startSimulator(intervalMs) {
   const matches = await ensureRegisteredMatches();
   if (running || generation !== startGeneration) return;
   await flushPendingMatchResults();
+  for (const match of matches) {
+    try {
+      await flushPendingCaptainBonuses(match);
+    } catch {
+    }
+  }
   void flushPendingInningsSummaries().catch(() => {});
   if (running || generation !== startGeneration) return;
   running = true;

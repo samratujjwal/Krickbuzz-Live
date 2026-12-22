@@ -11,6 +11,7 @@ import InningsSummaryCard from "./components/InningsSummaryCard.jsx";
 import PlayerProfileSheet from "./components/PlayerProfileSheet.jsx";
 import TopPlayersCard from "./components/TopPlayersCard.jsx";
 import ReactionBar from "./components/ReactionBar.jsx";
+import ShareCardButton from "./components/ShareCardButton.jsx";
 
 const TOKEN_KEY = "krikbuzz_token";
 const USER_KEY = "krikbuzz_user";
@@ -47,6 +48,9 @@ export default function App() {
   const [myPrediction, setMyPrediction] = useState(null);
   const [predictBusy, setPredictBusy] = useState(false);
   const [predictMessage, setPredictMessage] = useState("");
+  const [captainState, setCaptainState] = useState(null);
+  const [captainBusy, setCaptainBusy] = useState(false);
+  const [captainMessage, setCaptainMessage] = useState("");
   const [liveMessages, setLiveMessages] = useState([]);
   const [liveSummary, setLiveSummary] = useState(null);
   const [liveReactions, setLiveReactions] = useState(null);
@@ -96,10 +100,33 @@ export default function App() {
     } catch {}
   }, [authHeaders]);
 
+  const fetchCaptain = useCallback(async (matchId = selectedRef.current) => {
+    setCaptainState((current) => (
+      current && current.matchId === matchId
+        ? { ...current, loading: true, error: "" }
+        : { matchId, captain: null, squads: [], locked: false, loading: true, error: "" }
+    ));
+    try {
+      const res = await fetch(`/api/matches/${matchId}/captain`, { headers: authHeaders() });
+      if (!res.ok) throw new Error("captain unavailable");
+      const data = await res.json();
+      if (selectedRef.current !== matchId) return;
+      setCaptainState({ ...data, loading: false, error: "" });
+    } catch {
+      if (selectedRef.current !== matchId) return;
+      setCaptainState((current) => ({
+        ...(current && current.matchId === matchId ? current : { matchId, captain: null, squads: [], locked: false }),
+        loading: false,
+        error: "Captain picks could not be loaded. Check your connection and retry."
+      }));
+    }
+  }, [authHeaders]);
+
   useEffect(() => {
     fetchLeaderboard(selectedMatchId);
     fetchMyPrediction(selectedMatchId);
-  }, [fetchLeaderboard, fetchMyPrediction, token, selectedMatchId]);
+    fetchCaptain(selectedMatchId);
+  }, [fetchLeaderboard, fetchMyPrediction, fetchCaptain, token, selectedMatchId, match?.matchNumber]);
 
   useEffect(() => {
     let alive = true;
@@ -266,6 +293,11 @@ export default function App() {
           fetchMyPrediction(matchId);
           fetchLeaderboard(matchId);
         }
+        if (message.type === "captain_bonus") {
+          fetchCaptain(matchId);
+          fetchMyPrediction(matchId);
+          fetchLeaderboard(matchId);
+        }
         if (message.type === "innings_summary" && message.summary) {
           setLiveSummary(message.summary);
         }
@@ -335,7 +367,7 @@ export default function App() {
         socket.close();
       }
     };
-  }, [selectedMatchId, fetchLeaderboard, fetchMyPrediction]);
+  }, [selectedMatchId, fetchLeaderboard, fetchMyPrediction, fetchCaptain]);
 
   function selectMatch(matchId) {
     if (matchId === selectedRef.current) return;
@@ -348,6 +380,8 @@ export default function App() {
     setMe(null);
     setMyPrediction(null);
     setPredictMessage("");
+    setCaptainState(null);
+    setCaptainMessage("");
     setLiveMessages([]);
     setLiveSummary(null);
     setLiveReactions(null);
@@ -376,6 +410,8 @@ export default function App() {
     setToken("");
     setMyPrediction(null);
     setMe(null);
+    setCaptainState((current) => (current ? { ...current, captain: null } : current));
+    setCaptainMessage("");
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(USER_KEY);
   }
@@ -422,6 +458,61 @@ export default function App() {
       }
     } finally {
       setPredictBusy(false);
+    }
+  }
+
+  async function handlePickCaptain(player) {
+    if (!user || !token) {
+      setLoginOpen(true);
+      return;
+    }
+    if (!match || captainBusy) return;
+    const matchId = selectedMatchId;
+    setCaptainBusy(true);
+    setCaptainMessage("");
+    try {
+      const res = await fetch(`/api/matches/${matchId}/captain`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ player })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (selectedRef.current !== matchId) return;
+      if ((res.status === 200 || res.status === 201) && data.captain) {
+        setCaptainState((current) => ({
+          ...(current || { matchId, squads: [] }),
+          captain: data.captain,
+          locked: false,
+          loading: false,
+          error: ""
+        }));
+        setCaptainMessage(`Captain set: ${data.captain.player}. Change it any time until over 5 of innings 1 starts.`);
+        fetchLeaderboard(matchId);
+      } else if (res.status === 423) {
+        setCaptainState((current) => ({
+          ...(current || { matchId, squads: [] }),
+          captain: data.captain || current?.captain || null,
+          locked: true,
+          loading: false,
+          error: ""
+        }));
+        setCaptainMessage(data.error?.message || "Captain picks are locked for this match.");
+        fetchCaptain(matchId);
+      } else if (res.status === 401) {
+        handleLogout();
+        setLoginOpen(true);
+      } else {
+        setCaptainMessage(data.error?.message || "Captain could not be saved. Try again.");
+      }
+    } catch {
+      if (selectedRef.current === matchId) {
+        setCaptainMessage("Captain could not be saved. Check your connection.");
+      }
+    } finally {
+      setCaptainBusy(false);
     }
   }
 
@@ -556,6 +647,13 @@ export default function App() {
                     {match.bowler}
                   </button>
                 </p>
+                <ShareCardButton
+                  key={selectedMatchId}
+                  matchId={selectedMatchId}
+                  match={match}
+                  balls={balls}
+                  liveSummary={liveSummary}
+                />
               </div>
               <ReactionBar
                 key={selectedMatchId}
@@ -583,6 +681,11 @@ export default function App() {
                 currentOverRuns={currentOverRuns}
                 busy={predictBusy}
                 message={predictMessage}
+                captainState={captainState}
+                onPickCaptain={handlePickCaptain}
+                onRetryCaptain={() => fetchCaptain(selectedMatchId)}
+                captainBusy={captainBusy}
+                captainMessage={captainMessage}
               />
               {user?.role === "admin" && (
                 <AdminControls key={selectedMatchId} matchId={selectedMatchId} token={token} />

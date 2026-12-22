@@ -668,7 +668,7 @@ describe.skipIf(!process.env.REDIS_URL)("redis fanout integration", () => {
         const id = `chat-redis-${stamp}-${attempt}`;
         hubA.publishMessage("demo", chatMessage(id));
         const arrived = await waitFor(
-          () => clientB.parsed().some((entry) => entry.message.id === id),
+          () => clientB.parsed().some((entry) => entry.message?.id === id),
           250
         );
         if (arrived) deliveredId = id;
@@ -676,10 +676,10 @@ describe.skipIf(!process.env.REDIS_URL)("redis fanout integration", () => {
       expect(deliveredId).not.toBeNull();
       await new Promise((resolve) => setTimeout(resolve, 300));
       expect(
-        clientB.parsed().filter((entry) => entry.message.id === deliveredId)
+        clientB.parsed().filter((entry) => entry.message?.id === deliveredId)
       ).toHaveLength(1);
       expect(
-        clientA.parsed().filter((entry) => entry.message.id === deliveredId)
+        clientA.parsed().filter((entry) => entry.message?.id === deliveredId)
       ).toHaveLength(1);
     } finally {
       while (hubs.length > 0) hubs.pop().close();

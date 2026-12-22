@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { authRouter } from "./routes/auth.js";
 import { matchesRouter } from "./routes/matches.js";
 import { predictionsRouter } from "./routes/predictions.js";
+import { captainRouter } from "./routes/captain.js";
 import { chatRouter } from "./routes/chat.js";
 import { reactionsRouter } from "./routes/reactions.js";
 import { askRouter } from "./routes/ask.js";
@@ -63,6 +64,7 @@ export function createApp() {
   app.use("/api/matches", reactionsRouter);
   app.use("/api/matches", askRouter);
   app.use("/api/matches", predictionsRouter);
+  app.use("/api/matches", captainRouter);
   app.use("/api/matches", matchesRouter);
   app.use("/api/tournament", tournamentRouter);
   app.use("/api/players", playersRouter);

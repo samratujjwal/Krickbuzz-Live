@@ -1,4 +1,4 @@
-import { Ball, Prediction, User } from "../models.js";
+import { Ball, CaptainPick, Prediction, User } from "../models.js";
 import { getLeaderboardCache } from "./leaderboard-cache.js";
 
 export const BUCKETS = ["0-5", "6-10", "11+"];
@@ -51,21 +51,63 @@ async function rankedUsers() {
   }));
 }
 
-export async function leaderboardData(userId = null) {
-  try {
-    const cached = await getLeaderboardCache().read(userId, 50);
-    if (cached) return cached;
-  } catch {
+async function withCaptainBadges(data, captainContext) {
+  if (!captainContext || !captainContext.matchId || !captainContext.matchNumber) return data;
+  const userIds = data.leaderboard.map((entry) => entry.userId);
+  if (data.meUserId && !userIds.includes(data.meUserId.toString())) {
+    userIds.push(data.meUserId.toString());
   }
-  const ranked = await rankedUsers();
-  const mine = userId ? ranked.find((entry) => entry.userId === userId.toString()) : null;
+  const picks = userIds.length
+    ? await CaptainPick.find({
+        matchId: captainContext.matchId,
+        matchNumber: captainContext.matchNumber,
+        userId: { $in: userIds }
+      }).lean()
+    : [];
+  const byUserId = new Map(picks.map((pick) => [pick.userId.toString(), pick]));
+  const summaryFor = (userId) => {
+    const pick = byUserId.get(String(userId));
+    if (!pick) return null;
+    return {
+      player: pick.player,
+      teamCode: pick.teamCode,
+      status: pick.status,
+      captainRuns: pick.captainRuns ?? null,
+      captainWickets: pick.captainWickets ?? null,
+      bonusPoints: pick.bonusPoints ?? null
+    };
+  };
   return {
-    leaderboard: ranked.slice(0, 50),
-    me: mine ? { rank: mine.rank, points: mine.points, movement: mine.movement } : null
+    leaderboard: data.leaderboard.map((entry) => ({
+      ...entry,
+      captain: summaryFor(entry.userId)
+    })),
+    me: data.me
+      ? { ...data.me, captain: data.meUserId ? summaryFor(data.meUserId) : null }
+      : null
   };
 }
 
-async function snapshotRanks() {
+export async function leaderboardData(userId = null, captainContext = null) {
+  let data = null;
+  try {
+    data = await getLeaderboardCache().read(userId, 50);
+  } catch {
+    data = null;
+  }
+  if (!data) {
+    const ranked = await rankedUsers();
+    const mine = userId ? ranked.find((entry) => entry.userId === userId.toString()) : null;
+    data = {
+      leaderboard: ranked.slice(0, 50),
+      me: mine ? { rank: mine.rank, points: mine.points, movement: mine.movement } : null
+    };
+  }
+  if (!captainContext) return data;
+  return withCaptainBadges({ ...data, meUserId: userId }, captainContext);
+}
+
+export async function snapshotRanks() {
   const ranked = await rankedUsers();
   if (ranked.length === 0) return;
   await User.bulkWrite(ranked.map((entry) => ({
@@ -76,7 +118,7 @@ async function snapshotRanks() {
   })));
 }
 
-async function broadcast(matchId, message) {
+export async function broadcastMatchMessage(matchId, message) {
   try {
     const { publishMessage } = await import("../realtime/hub.js");
     publishMessage(matchId, message);
@@ -121,8 +163,8 @@ export async function scoreOver(matchId, matchNumber, innings, over) {
     }
   }
   if (scored === 0) return null;
-  const { leaderboard } = await leaderboardData();
-  await broadcast(matchId, {
+  const { leaderboard } = await leaderboardData(null, { matchId, matchNumber });
+  await broadcastMatchMessage(matchId, {
     type: "prediction_scored",
     matchId,
     matchNumber,
@@ -131,7 +173,7 @@ export async function scoreOver(matchId, matchNumber, innings, over) {
     runs,
     bucket: bucketForRuns(runs)
   });
-  await broadcast(matchId, { type: "leaderboard", matchId, leaderboard });
+  await broadcastMatchMessage(matchId, { type: "leaderboard", matchId, leaderboard });
   return { runs, bucket: bucketForRuns(runs), scored };
 }
 
@@ -150,7 +192,7 @@ export async function voidUnstartedPredictions(matchId, matchNumber, innings, af
     );
     if (transition) {
       voided += 1;
-      await broadcast(matchId, {
+      await broadcastMatchMessage(matchId, {
         type: "prediction_scored",
         matchId,
         matchNumber,
@@ -163,8 +205,8 @@ export async function voidUnstartedPredictions(matchId, matchNumber, innings, af
     }
   }
   if (voided > 0) {
-    const { leaderboard } = await leaderboardData();
-    await broadcast(matchId, { type: "leaderboard", matchId, leaderboard });
+    const { leaderboard } = await leaderboardData(null, { matchId, matchNumber });
+    await broadcastMatchMessage(matchId, { type: "leaderboard", matchId, leaderboard });
   }
   return voided;
 }

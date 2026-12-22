@@ -275,6 +275,27 @@ const playerStatsSchema = new mongoose.Schema({
   collection: "playerStats"
 });
 
+const captainPickSchema = new mongoose.Schema({
+  userId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  matchId: { type: String, required: true },
+  matchNumber: { type: Number, required: true },
+  dayKey: { type: String, required: true },
+  player: { type: String, required: true, trim: true },
+  teamCode: { type: String, required: true },
+  status: { type: String, enum: ["open", "scored"], default: "open" },
+  captainRuns: { type: Number, default: null },
+  captainWickets: { type: Number, default: null },
+  bonusPoints: { type: Number, default: null },
+  scoredAt: { type: Date, default: null }
+}, {
+  timestamps: true,
+  collection: "captainPicks"
+});
+
+captainPickSchema.index({ userId: 1, matchId: 1, matchNumber: 1 }, { unique: true });
+captainPickSchema.index({ matchId: 1, matchNumber: 1, status: 1 });
+captainPickSchema.index({ userId: 1, dayKey: 1 });
+
 const counterSchema = new mongoose.Schema({
   _id: { type: String, required: true },
   value: { type: Number, default: 0 }
@@ -292,6 +313,7 @@ export const MatchResult = mongoose.models.MatchResult || mongoose.model("MatchR
 export const InningsSummary = mongoose.models.InningsSummary || mongoose.model("InningsSummary", inningsSummarySchema);
 export const Ball = mongoose.models.Ball || mongoose.model("Ball", ballSchema);
 export const Prediction = mongoose.models.Prediction || mongoose.model("Prediction", predictionSchema);
+export const CaptainPick = mongoose.models.CaptainPick || mongoose.model("CaptainPick", captainPickSchema);
 export const ChatMessage = mongoose.models.ChatMessage || mongoose.model("ChatMessage", chatMessageSchema);
 export const PlayerStats = mongoose.models.PlayerStats || mongoose.model("PlayerStats", playerStatsSchema);
 export const Counter = mongoose.models.Counter || mongoose.model("Counter", counterSchema);
