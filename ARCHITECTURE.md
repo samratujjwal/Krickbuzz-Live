@@ -3,8 +3,9 @@
 A real-time cricket match centre with a self-built ball simulator, built solo for
 the AccioJob India AI Open (Round 2, Full Stack Developer, Build level).
 Constraints that shaped every decision: zero budget, six days, one always-live
-demo match (`demo`, a ball at least every 3 seconds, looping forever; the
-backend can run up to 3 live matches via `MATCH_COUNT`, default 1), a live
+demo match (`demo`, a ball at least every 3 seconds, looping forever; up to
+3 live matches via `MATCH_COUNT=3`, with a switcher UI, permanent results
+store, and points table; default 1 keeps demo-only behaviour), a live
 link that must stay up until 31 Jan, and an external test contract that connects
 50 WebSocket clients and expects every ball within 1 second.
 
@@ -45,6 +46,12 @@ Ball flow: simulator tick (3s) → scoring engine (pure function) → persist ba
 in MongoDB with its sequence number → publish to the WebSocket hub → fan-out to
 the match room → clients apply balls in `seq` order.
 
+With `REDIS_URL` set, a second instance of the same process joins through
+Redis: hub messages fan out over pub/sub, exactly one instance holds the
+leader lock and ticks the simulator, rate limits are shared, and the
+leaderboard reads a Redis sorted-set cache. Without `REDIS_URL` none of that
+exists and the single process above is the whole system.
+
 **Persist-before-publish is the core invariant.** A ball a client has seen is
 always recoverable from the database by `seq`. Nothing is published that is not
 stored first. This is what makes reconnect replay correct instead of hopeful.
@@ -62,7 +69,9 @@ stored first. This is what makes reconnect replay correct instead of hopeful.
   before 31 Jan). Unique indexes give sequence integrity and
   one-prediction-per-over enforcement for free.
 - **React + Vite, plain CSS with design tokens.** No UI library; the visual
-  language is a broadcast scorebug, not a generic dashboard.
+  language is a broadcast scorebug, not a generic dashboard. Barlow / Barlow
+  Condensed fonts are self-hosted from `client/public/fonts`, so the page
+  makes no external font requests and the CSP can stay `font-src 'self'`.
 - **JWT (HS256) + bcrypt.** Roles (`fan`, `admin`) are enforced server-side on
   every protected route; admin actions never trust the client.
 - **AI behind one gateway, template floor underneath.** Groq primary, Gemini
@@ -100,16 +109,18 @@ server/src/
     commentary.js     big-moment detection, async enrichment, broadcast update
     ask.js            grounded answers from stored balls, refusal logic
     moderation.js     local lexicon moderation (422 before storage)
-  routes/             auth, matches, predictions, chat, ask
+  routes/             auth, matches, predictions, chat, ask, tournament
 client/src/
   App.jsx             page composition, socket lifecycle, seq tracking, reconnect
   components/         PredictCard, Leaderboard, ChatPanel, AskPanel,
-                      AdminControls, LoginSheet
+                      AdminControls, LoginSheet, MatchSwitcher, PointsTable
   styles.css          token-based CSS, mobile-first, reduced-motion support
-tests/                216 tests across 18 files with Redis (201 passed,
+scripts/              contract-check, load-test, two-instance-check (G1 proof)
+tests/                264 tests across 20 files with Redis (249 passed,
                       15 skipped without): core suites plus config, redis,
                       fanout, leader, rate-limit, leaderboard-cache,
-                      match-registry, multi-match-simulator, tournament-results
+                      match-registry, multi-match-simulator, tournament-results,
+                      points-table, client-s12
 ```
 
 ## 5. Data model
@@ -137,8 +148,10 @@ tests/                216 tests across 18 files with Redis (201 passed,
 - **aiQuota** — one document per day (`_id` = date), call count claimed
   atomically under the daily cap before any provider call.
 - **matchResults** — one permanent document per finished match (teams, both
-  innings, winner, margin, result text), written idempotently; the points
-  table is derived from these.
+  innings, winner, margin, result text), written idempotently keyed by
+  matchId+matchNumber; the points table (played/won/lost/tied, 2 points per
+  win, 1 per tie, simplified net run rate) is derived from these, so it
+  survives ball pruning.
 
 Ball retention: the simulator writes ~28,800 balls/day against a 512 MB free
 cluster, so every 100 balls the simulator prunes to roughly the last 5,000
@@ -158,6 +171,8 @@ REST instead of a gapped partial replay.
 | `GET /api/auth/me` | Bearer | current user incl. totalPoints |
 | `GET /api/matches` | – | match list with live summary |
 | `GET /api/matches/:id` | – | one match, full score state |
+| `GET /api/tournament/table` | – | points table derived from matchResults; empty archive = empty table |
+| `GET /api/tournament/results?limit=` | – | recent finished matches, newest first, limit clamped |
 | `GET /api/matches/:id/balls?since=<seq>` | – | `{"balls":[...]}` in seq order |
 | `POST /api/matches/:id/predictions` | Bearer | `{innings, over, bucket}`; 201 created, 409 duplicate, 423 over already started |
 | `GET /api/matches/:id/predictions/me` | Bearer | caller's predictions |
@@ -252,18 +267,36 @@ call per ball, and the feed must never wait on a model. So:
   prediction keys stay unique across loops.
 - **Free-tier sleep:** keep-alive ping every 10 minutes; the simulator itself
   keeps the database active.
+- **Redis configured but unreachable:** the instance cannot prove it is the
+  only simulator writer, so it stays follower and does not tick. This is by
+  design; the single-instance fallback is to unset `REDIS_URL`, not to point
+  it at a dead Redis.
 
 ## 12. Scaling: built layer, and what breaks first at 100,000 fans
 
-The first scaling layer is built and tested, behind `REDIS_URL` (the brief's
-G1): Redis pub/sub fan-out so multiple instances share match rooms with
-exactly-once delivery, leader election so exactly one instance ticks the
+The first scaling layer is shipped, behind `REDIS_URL` (the brief's G1):
+Redis pub/sub fan-out so multiple instances share match rooms with
+exactly-once delivery, leader election (lock TTL 10 s, heartbeat 3 s,
+`LEADER_TTL_MS` / `LEADER_HEARTBEAT_MS`) so exactly one instance ticks the
 simulator, shared atomic rate limits, and a Redis sorted-set leaderboard
 cache that self-heals from MongoDB. Without `REDIS_URL` every one of these
 falls back to the original in-memory behaviour, so the single free instance
-needs no Redis. Multi-match is likewise built: up to 3 live matches
-(`MATCH_COUNT`, default 1) with isolated rooms, sequences, and a permanent
-results store; the switcher UI is the next step.
+needs no Redis. Multi-match is likewise shipped: up to 3 live matches
+(`MATCH_COUNT=3`, default 1) with isolated rooms and sequences, a match
+switcher UI, a permanent results store, and a points table with net run rate.
+
+This layer is locally proven with two real instances, not just unit-tested:
+`npm run two-instance` boots two server processes sharing Redis and MongoDB
+and passed 14/14 checks in three consecutive runs — leader A's ball reached
+a WebSocket client on follower B in 18-24 ms (bound 1 s), SIGKILL crash
+takeover took 9.28-12.70 s (bound TTL 10 s + heartbeat 3 s), the shared chat
+limit held split 3+2 across instances then 429 on both sides, and `seq`
+stayed contiguous with no duplicates or gaps. Honest limits: local Redis
+only (managed `rediss://`, e.g. Upstash, untested in the proof script),
+proof at `MATCH_COUNT=1`, graceful-release takeover unmeasured, and at boot
+an instance logs as follower for about 3 s before winning leadership. Deploy
+guidance: `MATCH_COUNT=3` plus a `rediss://` `REDIS_URL` for the full layer,
+or `MATCH_COUNT=1` with no Redis as the honest single-instance fallback.
 
 What still breaks first at 100,000 fans: per-instance socket count and
 fan-out bandwidth, then the single simulator writer's database writes. The
@@ -274,14 +307,18 @@ clients depend on, not implementation details.
 
 ## 13. Testing
 
-216 tests, 18 files with Redis (201 passed, 15 skipped without it), all
+264 tests, 20 files with Redis (249 passed, 15 skipped without it), all
 runnable keyless against an isolated test database. Core coverage:
 pure scoring engine (legal balls, strike rotation, innings end), API contract
 including 401/403/409/422/423/429 paths, realtime replay ordering and
 50-client fan-out within 1 second, prediction locking/scoring idempotency,
 chat moderation and rate limit, Ask grounded answers and refusals, numeric
-guardrail, and admin simulate permissions. `npm test` runs everything
-sequentially against the shared test database to avoid cross-file races.
+guardrail, admin simulate permissions, plus config, Redis fan-out, leader
+election, shared limits, leaderboard cache, match registry, multi-match
+simulator, tournament results, points table, and switcher/table client
+logic. `npm test` runs everything sequentially against the shared test
+database to avoid cross-file races. `npm run two-instance` is the separate
+two-process G1 proof described in section 12 (14/14 PASS x3).
 
 ## 14. Invariants
 
@@ -325,9 +362,9 @@ Production hardening as built: auth POST endpoints are rate-limited
 only, trust proxy set so the client IP is real behind Render), CORS is
 disabled in production because the frontend is same-origin (permissive only
 in local development), and Helmet serves a content security policy
-(`default-src 'self'`, scripts self-only, styles self + Google Fonts,
-fonts self + gstatic, connect self + ws/wss, `object-src 'none'`,
-`frame-ancestors 'none'`). Oversized bodies return 413 and malformed JSON
+(`default-src 'self'`, scripts self-only, styles self + unsafe-inline,
+fonts self-only — Barlow is self-hosted, no Google Fonts — connect self +
+ws/wss, `object-src 'none'`, `frame-ancestors 'none'`). Oversized bodies return 413 and malformed JSON
 400, never a masked 500. Deployment is described by the `render.yaml`
 blueprint in the repo root, with the identical manual settings documented
 in the README.
@@ -340,9 +377,10 @@ in the README.
 - Native `ws` over Socket.IO: the contract path is `/ws`.
 - Template-first AI over LLM-every-ball: free quota cannot cover 28,800
   balls/day, and a feed that waits on a model is a feed that stalls.
-- G1 (Redis pub/sub, two instances) is built and test-proven (section 12)
-  but not exercised on the live link: the free tier runs one instance, so
-  production runs without `REDIS_URL` and the in-memory fallbacks carry it.
-  G2 and the named bonuses are not built and not claimed.
+- G1 (Redis pub/sub, two instances) is shipped and locally proven with two
+  real instances (section 12: 14/14 PASS x3, fan-out 18-24 ms, crash
+  takeover 9.28-12.70 s) but not exercised on the live link: the free tier
+  runs one instance, and managed Redis (`rediss://`) is untested in the
+  proof script. G2 and the named bonuses are not built and not claimed.
 - Rich response objects where the brief under-specifies shapes: extra
   correct fields do not fail strict clients; missing fields do.

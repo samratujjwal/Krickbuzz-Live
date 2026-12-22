@@ -16,7 +16,7 @@ services:
       - key: AI_DAILY_CAP
         value: "300"
       - key: MATCH_COUNT
-        value: "1"
+        value: "3"
       - key: TOURNAMENT_ENABLED
         value: "false"
       - key: REDIS_URL

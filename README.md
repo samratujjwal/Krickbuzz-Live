@@ -2,12 +2,15 @@
 
 A real-time cricket match centre built for the AccioJob India AI Open (Round 2,
 Full Stack Developer, Build level). A self-built simulator bowls a ball every
-3 seconds into an always-live demo match (`demo`): two fictional T20 teams,
-two innings, chase, short break, then the next match loops forever while the
-ball sequence number keeps increasing. Fans follow the scorebug and
-ball-by-ball feed live, predict the next over, climb a leaderboard, chat under
-moderation, and ask the match questions that are answered only from stored
-data.
+3 seconds into three always-live matches (`MATCH_COUNT=3`; the first is the
+`demo` match): fictional T20 teams, two innings, chase, short break, then the
+next match loops forever while each match's ball sequence number keeps
+increasing. Fans switch between the three live matches, follow the scorebug
+and ball-by-ball feed live, check the tournament points table and recent
+results, predict the next over, climb a leaderboard, chat under moderation,
+and ask the match questions that are answered only from stored data. With
+`MATCH_COUNT=1` (the default) only the demo match runs, exactly as the
+original single-match version behaved.
 
 The guest view is the product: the match is live before login. Sign-in is
 asked only at the moment of an action — predict, chat, or ask.
@@ -24,22 +27,34 @@ asked only at the moment of an action — predict, chat, or ask.
 | M6 | AI features | One-line template commentary generated instantly from ball data for every delivery, so the feed never waits on an LLM. With a Groq or Gemini key set, big moments (wickets, boundaries, team milestones) are enriched asynchronously under a daily quota and pushed as `commentary_update`. "Ask the match" computes answers from stored balls; an LLM may only rephrase, and any answer containing a number that is not in the retrieved facts is discarded. Unanswerable questions get a plain refusal (`grounded: false`), never an invented number. |
 | M7 | Product quality | Mobile-first responsive UI (scorebug + predict, feed, leaderboard/ask/chat rail on desktop), loading skeletons, empty and error states, reconnecting indicator, 48px tap targets, visible keyboard focus, `aria-live` announcements for wickets and over completion only, reduced-motion support. |
 
-Good-to-have G1 (Redis pub/sub across two instances) is built and tested:
-with `REDIS_URL` set, ball/chat/leaderboard/commentary fan-out, simulator
-leader election, shared rate limits, and the leaderboard cache run through
-Redis; without it, the app behaves exactly as the single-instance version.
-The live free deployment runs one instance, so Redis is an optional scale
-layer, not a runtime dependency. Multi-match support is also built
-(`MATCH_COUNT`, up to 3 live matches with isolated rooms and sequences, plus
-a permanent tournament-results store); the match switcher UI is the next
-step, so the deployed default stays `MATCH_COUNT=1` until it lands.
+Good-to-have G1 (Redis pub/sub across two instances) is shipped and locally
+proven with two instances: with `REDIS_URL` set, ball/chat/leaderboard/
+commentary fan-out, simulator leader election, shared rate limits, and the
+leaderboard cache run through Redis; without it, the app behaves exactly as
+the single-instance version. The proof script (`npm run two-instance`, see
+Tests) boots two real server processes sharing Redis and MongoDB and passed
+14/14 checks in three consecutive runs: a ball published by leader instance A
+reached a WebSocket client on follower instance B in 18-24 ms (bound: 1 s);
+after the leader was killed with SIGKILL the follower took over ticking in
+9.28-12.70 s (bound: leader TTL 10 s + heartbeat 3 s); the shared chat limit
+held when split 3+2 across the two instances and then returned 429 on both
+sides; and the ball sequence stayed contiguous with no duplicates or gaps.
+Honest limits of that proof: it ran against a local Redis (a managed Redis
+such as Upstash over `rediss://` is untested in the proof script), at
+`MATCH_COUNT=1`, graceful-shutdown leader release was not measured, and at
+boot an instance briefly logs as follower before winning leadership (about
+3 s). The live free deployment runs one instance, so Redis is an optional
+scale layer, not a runtime dependency. Multi-match is shipped too: up to 3
+live matches with isolated rooms and sequences, a match switcher UI, a
+permanent tournament-results store, and a points table with net run rate.
 G2 (AI innings summary) and the named bonuses (push notifications, offline
 PWA, voice ask) are not built.
 
 ## Stack
 
-- Frontend: React + Vite, plain CSS with design tokens, Barlow / Barlow
-  Condensed typography, tabular numbers so the score never jitters.
+- Frontend: React + Vite, plain CSS with design tokens, self-hosted Barlow /
+  Barlow Condensed typography (font files in `client/public/fonts`, no
+  external font requests), tabular numbers so the score never jitters.
 - Backend: Node.js (ESM) + Express, native `ws` WebSocket hub on the exact
   contract path `/ws`.
 - Database: MongoDB (Atlas M0 in production) via Mongoose. Unique indexes
@@ -90,8 +105,10 @@ with zero setup; data resets on restart. Production refuses to boot without
 | `GEMINI_API_KEY` | No | Fallback LLM provider if Groq is absent or failing. |
 | `GROQ_MODEL` / `GEMINI_MODEL` | No | Model overrides. Defaults: `llama-3.1-8b-instant`, `gemini-2.0-flash`. |
 | `AI_DAILY_CAP` | No (default 300) | Hard daily cap on LLM calls, counted in MongoDB. |
-| `MATCH_COUNT` | No (default 1) | Live matches to run (1-3). Default 1 preserves the demo-only behaviour until the switcher UI lands. |
-| `REDIS_URL` | No | Enables Redis pub/sub fan-out, leader election, shared rate limits, and leaderboard cache. Unset = single-instance in-memory behaviour. |
+| `MATCH_COUNT` | No (default 1) | Live matches to run (1-3). Set `3` for the full three-match centre with switcher and points table; default 1 preserves the demo-only behaviour. |
+| `REDIS_URL` | No | Enables Redis pub/sub fan-out, leader election, shared rate limits, and leaderboard cache. Use a `rediss://` URL for managed Redis such as Upstash. Unset = single-instance in-memory behaviour. |
+| `LEADER_TTL_MS` | No (default 10000) | Redis leader-lock TTL; takeover after a leader crash happens within this window. |
+| `LEADER_HEARTBEAT_MS` | No (default 3000) | Leader-lock renewal interval; must be smaller than `LEADER_TTL_MS`. |
 | `TOURNAMENT_ENABLED` | No (default false) | Tournament layer flag; the permanent results store itself is always on. |
 
 Secrets live only in `.env` locally and in the host's environment settings in
@@ -113,12 +130,25 @@ and keep the README values in sync with whatever the live link actually uses.
 npm test
 ```
 
-216 tests across 18 files with Redis available (201 passed, 15 skipped
+264 tests across 20 files with Redis available (249 passed, 15 skipped
 without it; Vitest + Supertest), run sequentially because suites share one
 test database. Beyond the core list below, suites cover config validation,
 Redis, pub/sub fan-out, leader election, shared rate limits, leaderboard
-cache, the match registry, the multi-match simulator, and the tournament
-results store:
+cache, the match registry, the multi-match simulator, the tournament
+results store, the points table, and the switcher/table client logic.
+
+Two-instance proof (G1), against a local Redis:
+
+```bash
+npm run two-instance
+```
+
+This boots two real server processes sharing Redis and MongoDB and checks
+cross-instance fan-out, leader crash takeover, the shared chat limit, and
+sequence contiguity. Latest result: 14/14 PASS in three consecutive runs;
+fan-out 18-24 ms (bound 1 s), SIGKILL takeover 9.28-12.70 s (bound TTL 10 s
++ heartbeat 3 s). Managed Redis (`rediss://`, e.g. Upstash) is untested in
+this script, and the proof runs at `MATCH_COUNT=1`.
 
 - Scoring engine: legal-ball overs, extras, wickets, chase end (4)
 - API contract: health exact shape, signup/login/duplicate, sequenced balls,
@@ -155,6 +185,13 @@ either from the blueprint or manually with the same settings.
    `NODE_ENV=production`, `MONGODB_URI`, `JWT_SECRET` (long random value),
    `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `FAN_EMAIL`, `FAN_PASSWORD`, optionally
    `GROQ_API_KEY` / `GEMINI_API_KEY`. Do not set `PORT`; Render injects it.
+   For the full Tier S experience set `MATCH_COUNT=3` and `REDIS_URL` to a
+   managed Redis `rediss://` URL (e.g. Upstash free). The honest fallback is
+   `MATCH_COUNT=1` with no `REDIS_URL`: one demo match, in-memory behaviour,
+   everything else identical. One warning either way: if `REDIS_URL` is set
+   but Redis is unreachable, a single instance deliberately stays follower
+   and will not tick the simulator (it cannot prove it is the only writer),
+   so only set `REDIS_URL` when the Redis behind it is actually up.
 3. Keep-alive: Render free services sleep after 15 minutes without inbound
    traffic and take about a minute to wake. Point a free uptime monitor
    (e.g. UptimeRobot) at `https://<your-service>.onrender.com/api/health`
@@ -181,6 +218,8 @@ Auth: `Authorization: Bearer <jwt>`. Public reads, authenticated writes.
 | `GET /api/auth/me` | Fan/admin | Current user. |
 | `GET /api/matches` | Public | Match list, `demo` first and always present. |
 | `GET /api/matches/:id` | Public | Scorebug-ready match view. |
+| `GET /api/tournament/table` | Public | Points table from permanent results: played, won, lost, tied, points (2/win, 1/tie), net run rate, sorted. Empty archive returns an empty table, not an error. |
+| `GET /api/tournament/results?limit=` | Public | Recent finished-match archive, newest first, limit clamped. |
 | `GET /api/matches/:id/balls?since=<seq>&limit=` | Public | Balls with `seq > since`, ascending; no `since` returns the latest 50. |
 | `POST /api/matches/:id/predictions` `{innings,over,bucket}` | Fan/admin | `201`; `409` duplicate; `423` locked or wrong over; `422` invalid bucket. |
 | `GET /api/matches/:id/predictions/me` | Fan/admin | My current/active/last prediction, points, rank. |
@@ -205,11 +244,13 @@ final submission, and can explain every line.
 
 - The live deployment is a single free instance. The two-instance layer
   (Redis pub/sub fan-out, simulator leader election, shared rate limits,
-  leaderboard cache) is built and tested behind `REDIS_URL`, but the free
-  tier runs one instance, so it is proven in tests, not exercised live.
-- Multi-match backend is built (`MATCH_COUNT` up to 3, isolated rooms and
-  sequences, permanent results store) but the switcher UI is not yet, so
-  production stays at `MATCH_COUNT=1` until it lands.
+  leaderboard cache) is shipped behind `REDIS_URL` and locally proven with
+  two real instances (`npm run two-instance`, 14/14 PASS x3), but the free
+  tier runs one instance, so it is not exercised live, and managed Redis
+  (`rediss://`) is untested in the proof script.
+- If `REDIS_URL` is set but Redis is down, an instance stays follower by
+  design and does not tick; unset `REDIS_URL` for the single-instance
+  fallback instead of pointing at a dead Redis.
 - Ball retention is pruned to roughly the last 5,000 balls per match so a
   24/7 simulator (28,800 balls/day) cannot fill Atlas M0 storage. A client
   reconnecting beyond the retained window receives a snapshot and refetches

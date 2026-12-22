@@ -32,7 +32,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "contract": "node scripts/contract-check.mjs",
-    "load": "node scripts/load-test.mjs"
+    "load": "node scripts/load-test.mjs",
+    "two-instance": "node scripts/two-instance-check.mjs"
   },
   "type": "module",
   "version": "0.1.0"
