@@ -17,6 +17,7 @@ import {
   flushPendingInningsSummaries,
   flushPendingInningsSummariesForMatch
 } from "../services/innings-summary.js";
+import { refreshPlayerStats } from "../services/player-stats.js";
 import { enrichBall } from "../ai/commentary.js";
 import { getLeaderElection, pausedKey } from "./leader.js";
 
@@ -174,6 +175,7 @@ async function advanceAfterInnings(match, teams) {
   await match.save();
   await flushPendingMatchResult(match);
   void flushPendingInningsSummariesForMatch(match).catch(() => {});
+  void refreshPlayerStats().catch(() => {});
 }
 
 export async function simulateOneBallForMatch(matchId, outcome = randomOutcome()) {

@@ -8,6 +8,9 @@ import AdminControls from "./components/AdminControls.jsx";
 import MatchSwitcher from "./components/MatchSwitcher.jsx";
 import PointsTable from "./components/PointsTable.jsx";
 import InningsSummaryCard from "./components/InningsSummaryCard.jsx";
+import PlayerProfileSheet from "./components/PlayerProfileSheet.jsx";
+import TopPlayersCard from "./components/TopPlayersCard.jsx";
+import ReactionBar from "./components/ReactionBar.jsx";
 
 const TOKEN_KEY = "krikbuzz_token";
 const USER_KEY = "krikbuzz_user";
@@ -46,8 +49,10 @@ export default function App() {
   const [predictMessage, setPredictMessage] = useState("");
   const [liveMessages, setLiveMessages] = useState([]);
   const [liveSummary, setLiveSummary] = useState(null);
+  const [liveReactions, setLiveReactions] = useState(null);
   const [announcement, setAnnouncement] = useState("");
   const [lang, setLang] = useState(storedLang);
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
   const lastSeqByMatch = useRef({});
   const liveRef = useRef(false);
   const tokenRef = useRef(token);
@@ -264,6 +269,9 @@ export default function App() {
         if (message.type === "innings_summary" && message.summary) {
           setLiveSummary(message.summary);
         }
+        if (message.type === "reactions" && message.counts) {
+          setLiveReactions(message);
+        }
         if (message.type === "chat" && message.message) {
           setLiveMessages((current) => [
             ...current.filter((item) => item.id !== message.message.id),
@@ -342,6 +350,7 @@ export default function App() {
     setPredictMessage("");
     setLiveMessages([]);
     setLiveSummary(null);
+    setLiveReactions(null);
     setAnnouncement("");
     setConnected(false);
     setError("");
@@ -517,9 +526,46 @@ export default function App() {
                     <span key={index} className={`chip ${chip === "W" ? "wicket" : chip === "4" ? "four" : chip === "6" ? "six" : ""}`}>{chip}</span>
                   ))}
                 </div>
-                <p className="players">{match.striker}* · {match.nonStriker}</p>
-                <p className="players muted">Bowling: {match.bowler}</p>
+                <p className="players player-links">
+                  <button
+                    type="button"
+                    className="player-link"
+                    aria-label={`View ${match.striker} profile`}
+                    onClick={() => setSelectedPlayer(match.striker)}
+                  >
+                    {match.striker}*
+                  </button>
+                  <span aria-hidden="true">·</span>
+                  <button
+                    type="button"
+                    className="player-link"
+                    aria-label={`View ${match.nonStriker} profile`}
+                    onClick={() => setSelectedPlayer(match.nonStriker)}
+                  >
+                    {match.nonStriker}
+                  </button>
+                </p>
+                <p className="players muted player-links">
+                  <span>Bowling:</span>
+                  <button
+                    type="button"
+                    className="player-link"
+                    aria-label={`View ${match.bowler} profile`}
+                    onClick={() => setSelectedPlayer(match.bowler)}
+                  >
+                    {match.bowler}
+                  </button>
+                </p>
               </div>
+              <ReactionBar
+                key={selectedMatchId}
+                matchId={selectedMatchId}
+                match={match}
+                user={user}
+                token={token}
+                liveReactions={liveReactions}
+                onSignIn={() => setLoginOpen(true)}
+              />
               <InningsSummaryCard
                 key={selectedMatchId}
                 matchId={selectedMatchId}
@@ -567,6 +613,7 @@ export default function App() {
             <div className="column">
               <Leaderboard leaderboard={leaderboard} user={user} me={me} />
               <PointsTable />
+              <TopPlayersCard onSelectPlayer={setSelectedPlayer} />
               <section className="card ask-card" aria-label="Ask the match">
                 <h2>Ask the match</h2>
                 <AskPanel
@@ -597,6 +644,13 @@ export default function App() {
         onClose={() => setLoginOpen(false)}
         onLogin={handleLogin}
       />
+      {selectedPlayer && (
+        <PlayerProfileSheet
+          key={selectedPlayer}
+          playerName={selectedPlayer}
+          onClose={() => setSelectedPlayer(null)}
+        />
+      )}
     </main>
   );
 }

@@ -236,6 +236,45 @@ const chatMessageSchema = new mongoose.Schema({
 
 chatMessageSchema.index({ matchId: 1, createdAt: 1 });
 
+const playerBattingSchema = new mongoose.Schema({
+  runs: { type: Number, default: 0 },
+  ballsFaced: { type: Number, default: 0 },
+  fours: { type: Number, default: 0 },
+  sixes: { type: Number, default: 0 },
+  dismissals: { type: Number, default: 0 },
+  notOuts: { type: Number, default: 0 },
+  strikeRate: { type: Number, default: null },
+  average: { type: Number, default: null },
+  highestScore: { type: mongoose.Schema.Types.Mixed, default: null }
+}, { _id: false });
+
+const playerBowlingSchema = new mongoose.Schema({
+  wickets: { type: Number, default: 0 },
+  legalBalls: { type: Number, default: 0 },
+  overs: { type: String, default: "0.0" },
+  runsConceded: { type: Number, default: 0 },
+  economy: { type: Number, default: null },
+  average: { type: Number, default: null },
+  strikeRate: { type: Number, default: null }
+}, { _id: false });
+
+const playerStatsSchema = new mongoose.Schema({
+  name: { type: String, required: true, unique: true },
+  teamCode: { type: String, required: true },
+  teamName: { type: String, required: true },
+  matches: { type: Number, default: 0 },
+  inningsBatted: { type: Number, default: 0 },
+  inningsBowled: { type: Number, default: 0 },
+  batting: { type: playerBattingSchema, default: () => ({}) },
+  bowling: { type: playerBowlingSchema, default: () => ({}) },
+  form: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  sourceBallCount: { type: Number, default: null },
+  refreshedAt: { type: Date, default: null }
+}, {
+  timestamps: true,
+  collection: "playerStats"
+});
+
 const counterSchema = new mongoose.Schema({
   _id: { type: String, required: true },
   value: { type: Number, default: 0 }
@@ -254,4 +293,5 @@ export const InningsSummary = mongoose.models.InningsSummary || mongoose.model("
 export const Ball = mongoose.models.Ball || mongoose.model("Ball", ballSchema);
 export const Prediction = mongoose.models.Prediction || mongoose.model("Prediction", predictionSchema);
 export const ChatMessage = mongoose.models.ChatMessage || mongoose.model("ChatMessage", chatMessageSchema);
+export const PlayerStats = mongoose.models.PlayerStats || mongoose.model("PlayerStats", playerStatsSchema);
 export const Counter = mongoose.models.Counter || mongoose.model("Counter", counterSchema);

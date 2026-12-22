@@ -5,10 +5,13 @@ export const CHAT_RATE_LIMIT = 5;
 export const CHAT_RATE_WINDOW_MS = 10000;
 export const AUTH_RATE_LIMIT = 10;
 export const AUTH_RATE_WINDOW_MS = 60000;
+export const REACTION_RATE_LIMIT = 10;
+export const REACTION_RATE_WINDOW_MS = 10000;
 export const RATE_LIMITER_REDIS_TIMEOUT_MS = 500;
 
 const CHAT_KEY_PREFIX = "krikbuzz:ratelimit:chat";
 const AUTH_KEY_PREFIX = "krikbuzz:ratelimit:auth";
+const REACTION_KEY_PREFIX = "krikbuzz:ratelimit:reactions";
 const MEMORY_SWEEP_THRESHOLD = 10000;
 
 const SLIDING_WINDOW_SCRIPT = [
@@ -224,8 +227,17 @@ function createAuthRateLimiter() {
   });
 }
 
+function createReactionRateLimiter() {
+  return createRateLimiter({
+    limit: REACTION_RATE_LIMIT,
+    windowMs: REACTION_RATE_WINDOW_MS,
+    keyPrefix: REACTION_KEY_PREFIX
+  });
+}
+
 let chatRateLimiter = createChatRateLimiter();
 let authRateLimiter = createAuthRateLimiter();
+let reactionRateLimiter = createReactionRateLimiter();
 
 export function getChatRateLimiter() {
   return chatRateLimiter;
@@ -243,4 +255,13 @@ export function getAuthRateLimiter() {
 export function setAuthRateLimiter(limiter) {
   authRateLimiter = limiter || createAuthRateLimiter();
   return authRateLimiter;
+}
+
+export function getReactionRateLimiter() {
+  return reactionRateLimiter;
+}
+
+export function setReactionRateLimiter(limiter) {
+  reactionRateLimiter = limiter || createReactionRateLimiter();
+  return reactionRateLimiter;
 }

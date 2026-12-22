@@ -7,8 +7,10 @@ import { authRouter } from "./routes/auth.js";
 import { matchesRouter } from "./routes/matches.js";
 import { predictionsRouter } from "./routes/predictions.js";
 import { chatRouter } from "./routes/chat.js";
+import { reactionsRouter } from "./routes/reactions.js";
 import { askRouter } from "./routes/ask.js";
 import { tournamentRouter } from "./routes/tournament.js";
+import { playersRouter } from "./routes/players.js";
 import { getAuthRateLimiter } from "./rate-limit.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -58,10 +60,12 @@ export function createApp() {
   });
   app.use("/api/auth", authRateLimit, authRouter);
   app.use("/api/matches", chatRouter);
+  app.use("/api/matches", reactionsRouter);
   app.use("/api/matches", askRouter);
   app.use("/api/matches", predictionsRouter);
   app.use("/api/matches", matchesRouter);
   app.use("/api/tournament", tournamentRouter);
+  app.use("/api/players", playersRouter);
   app.use("/api", (req, res) => {
     res.status(404).json({ error: { code: "NOT_FOUND", message: "API route not found" } });
   });
