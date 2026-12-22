@@ -7,6 +7,7 @@ import AskPanel from "./components/AskPanel.jsx";
 import AdminControls from "./components/AdminControls.jsx";
 import MatchSwitcher from "./components/MatchSwitcher.jsx";
 import PointsTable from "./components/PointsTable.jsx";
+import InningsSummaryCard from "./components/InningsSummaryCard.jsx";
 
 const TOKEN_KEY = "krikbuzz_token";
 const USER_KEY = "krikbuzz_user";
@@ -35,6 +36,7 @@ export default function App() {
   const [predictBusy, setPredictBusy] = useState(false);
   const [predictMessage, setPredictMessage] = useState("");
   const [liveMessages, setLiveMessages] = useState([]);
+  const [liveSummary, setLiveSummary] = useState(null);
   const [announcement, setAnnouncement] = useState("");
   const lastSeqByMatch = useRef({});
   const liveRef = useRef(false);
@@ -247,6 +249,9 @@ export default function App() {
           fetchMyPrediction(matchId);
           fetchLeaderboard(matchId);
         }
+        if (message.type === "innings_summary" && message.summary) {
+          setLiveSummary(message.summary);
+        }
         if (message.type === "chat" && message.message) {
           setLiveMessages((current) => [
             ...current.filter((item) => item.id !== message.message.id),
@@ -324,6 +329,7 @@ export default function App() {
     setMyPrediction(null);
     setPredictMessage("");
     setLiveMessages([]);
+    setLiveSummary(null);
     setAnnouncement("");
     setConnected(false);
     setError("");
@@ -467,6 +473,12 @@ export default function App() {
                 <p className="players">{match.striker}* · {match.nonStriker}</p>
                 <p className="players muted">Bowling: {match.bowler}</p>
               </div>
+              <InningsSummaryCard
+                key={selectedMatchId}
+                matchId={selectedMatchId}
+                match={match}
+                liveSummary={liveSummary}
+              />
               <PredictCard
                 match={match}
                 user={user}

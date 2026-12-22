@@ -11,13 +11,14 @@ import {
 } from "./engine/simulator.js";
 import { initLeaderElection, stopLeaderElection } from "./engine/leader.js";
 import { attachHub, publishBall } from "./realtime/hub.js";
-import { MatchResult, Prediction } from "./models.js";
+import { InningsSummary, MatchResult, Prediction } from "./models.js";
 import { closeRedis, initRedis } from "./redis.js";
 import { rebuildLeaderboardCacheWhenReady } from "./services/leaderboard-cache.js";
 
 await connectDb();
 await Prediction.syncIndexes();
 await MatchResult.syncIndexes();
+await InningsSummary.syncIndexes();
 await seedUsers();
 initRedis();
 void rebuildLeaderboardCacheWhenReady();

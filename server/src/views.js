@@ -43,6 +43,56 @@ export function matchView(match) {
   };
 }
 
+export function summaryView(summary) {
+  if (!summary) return null;
+  return {
+    id: summary._id.toString(),
+    matchId: summary.matchId,
+    matchNumber: summary.matchNumber,
+    innings: summary.innings,
+    teamCode: summary.teamCode,
+    score: {
+      runs: summary.score.runs,
+      wickets: summary.score.wickets,
+      legalBalls: summary.score.legalBalls,
+      overs: summary.score.overs
+    },
+    highlights: (summary.highlights || []).map((highlight) => ({
+      kind: highlight.kind,
+      text: highlight.text
+    })),
+    topScorer: summary.topScorer
+      ? {
+          name: summary.topScorer.name,
+          runs: summary.topScorer.runs,
+          balls: summary.topScorer.balls,
+          fours: summary.topScorer.fours,
+          sixes: summary.topScorer.sixes
+        }
+      : null,
+    bestBowler: summary.bestBowler
+      ? {
+          name: summary.bestBowler.name,
+          wickets: summary.bestBowler.wickets,
+          runsConceded: summary.bestBowler.runsConceded,
+          legalBalls: summary.bestBowler.legalBalls,
+          overs: summary.bestBowler.overs
+        }
+      : null,
+    turningPointOver: summary.turningPointOver
+      ? {
+          over: summary.turningPointOver.over,
+          runs: summary.turningPointOver.runs,
+          wickets: summary.turningPointOver.wickets,
+          bowler: summary.turningPointOver.bowler || null
+        }
+      : null,
+    source: summary.source,
+    createdAt: summary.createdAt,
+    updatedAt: summary.updatedAt
+  };
+}
+
 export function ballView(ball) {
   return {
     type: "ball",

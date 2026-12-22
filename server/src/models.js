@@ -62,6 +62,71 @@ const matchResultSchema = new mongoose.Schema(matchResultFields(), {
 matchResultSchema.index({ matchId: 1, matchNumber: 1 }, { unique: true });
 matchResultSchema.index({ completedAt: -1 });
 
+const summaryHighlightSchema = new mongoose.Schema({
+  kind: { type: String, enum: ["top_scorer", "best_bowler", "turning_point"], required: true },
+  text: { type: String, required: true, trim: true, maxlength: 280 },
+  facts: { type: mongoose.Schema.Types.Mixed, required: true }
+}, { _id: false });
+
+const inningsSummarySchema = new mongoose.Schema({
+  matchId: { type: String, required: true },
+  matchNumber: { type: Number, required: true },
+  innings: { type: Number, enum: [1, 2], required: true },
+  teamCode: { type: String, required: true },
+  score: {
+    type: new mongoose.Schema({
+      runs: { type: Number, required: true },
+      wickets: { type: Number, required: true },
+      legalBalls: { type: Number, required: true },
+      overs: { type: String, required: true }
+    }, { _id: false }),
+    required: true
+  },
+  highlights: {
+    type: [summaryHighlightSchema],
+    required: true,
+    validate: {
+      validator: (value) => Array.isArray(value) && value.length === 3,
+      message: "highlights must contain exactly three entries"
+    }
+  },
+  topScorer: {
+    type: new mongoose.Schema({
+      name: { type: String, required: true },
+      runs: { type: Number, required: true },
+      balls: { type: Number, required: true },
+      fours: { type: Number, required: true },
+      sixes: { type: Number, required: true }
+    }, { _id: false }),
+    default: null
+  },
+  bestBowler: {
+    type: new mongoose.Schema({
+      name: { type: String, required: true },
+      wickets: { type: Number, required: true },
+      runsConceded: { type: Number, required: true },
+      legalBalls: { type: Number, required: true },
+      overs: { type: String, required: true }
+    }, { _id: false }),
+    default: null
+  },
+  turningPointOver: {
+    type: new mongoose.Schema({
+      over: { type: Number, required: true },
+      runs: { type: Number, required: true },
+      wickets: { type: Number, required: true },
+      bowler: { type: String, default: null }
+    }, { _id: false }),
+    default: null
+  },
+  source: { type: String, enum: ["template", "llm"], default: "template" }
+}, {
+  timestamps: true,
+  collection: "inningsSummaries"
+});
+
+inningsSummarySchema.index({ matchId: 1, matchNumber: 1, innings: 1 }, { unique: true });
+
 const matchSchema = new mongoose.Schema({
   _id: { type: String, required: true },
   teamCodes: {
@@ -86,6 +151,23 @@ const matchSchema = new mongoose.Schema({
   pendingResult: {
     type: new mongoose.Schema(matchResultFields(), { _id: false }),
     default: null
+  },
+  pendingSummaries: {
+    type: [new mongoose.Schema({
+      matchNumber: { type: Number, required: true },
+      innings: { type: Number, enum: [1, 2], required: true },
+      teamCode: { type: String, required: true },
+      score: {
+        type: new mongoose.Schema({
+          runs: { type: Number, required: true },
+          wickets: { type: Number, required: true },
+          legalBalls: { type: Number, required: true },
+          overs: { type: String, required: true }
+        }, { _id: false }),
+        required: true
+      }
+    }, { _id: false })],
+    default: []
   }
 }, { timestamps: true });
 
@@ -153,6 +235,7 @@ export const AiQuota = mongoose.models.AiQuota || mongoose.model("AiQuota", aiQu
 export const User = mongoose.models.User || mongoose.model("User", userSchema);
 export const Match = mongoose.models.Match || mongoose.model("Match", matchSchema);
 export const MatchResult = mongoose.models.MatchResult || mongoose.model("MatchResult", matchResultSchema);
+export const InningsSummary = mongoose.models.InningsSummary || mongoose.model("InningsSummary", inningsSummarySchema);
 export const Ball = mongoose.models.Ball || mongoose.model("Ball", ballSchema);
 export const Prediction = mongoose.models.Prediction || mongoose.model("Prediction", predictionSchema);
 export const ChatMessage = mongoose.models.ChatMessage || mongoose.model("ChatMessage", chatMessageSchema);

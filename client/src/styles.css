@@ -227,3 +227,28 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
   .points-table th, .points-table td { padding: 8px 3px; }
   .points-name { display: none; }
 }
+
+.summary-card { background: var(--soft); border-color: transparent; min-width: 0; }
+.summary-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.summary-card h2 { margin: 0; font-size: 26px; line-height: 1.15; }
+.summary-source { font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--pitch-dark); white-space: nowrap; }
+.summary-note { margin: 10px 0 0; font-size: 16px; line-height: 1.4; }
+.summary-error { margin: 10px 0 0; font-size: 15px; color: #962820; }
+.summary-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 12px 0 0; }
+.summary-team { font-family: "Barlow Condensed", sans-serif; font-size: 24px; font-weight: 700; letter-spacing: .05em; color: var(--pitch-dark); }
+.summary-runs { font-family: "Barlow Condensed", sans-serif; font-size: 44px; font-weight: 700; line-height: 1; color: var(--ink); }
+.summary-overs { font-size: 16px; font-weight: 600; color: var(--muted); }
+.summary-highlights { margin: 14px 0 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.summary-highlights li::marker { font-family: "Barlow Condensed", sans-serif; font-weight: 700; color: var(--pitch); }
+.summary-lines { margin-top: 16px; padding: 14px 16px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.summary-lines p { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 16px; line-height: 1.35; overflow-wrap: anywhere; }
+.summary-line-label { font-weight: 700; color: var(--pitch-dark); min-width: 104px; }
+.summary-earlier { margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 15px; font-weight: 600; color: var(--muted); }
+
+@media (max-width: 480px) {
+  .summary-card h2 { font-size: 24px; }
+  .summary-runs { font-size: 38px; }
+  .summary-highlights { font-size: 16px; padding-left: 20px; }
+  .summary-lines { padding: 12px 14px; }
+  .summary-line-label { min-width: 0; }
+}

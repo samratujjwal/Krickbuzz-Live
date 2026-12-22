@@ -274,7 +274,14 @@ describe("S8 per-match pause", () => {
     expect(isMatchPaused("demo")).toBe(false);
     expect(isMatchPaused("match-3")).toBe(false);
 
-    await sleep(220);
+    let settledSeq = -1;
+    await waitForAsync(async () => {
+      const current = (await seqByMatch())["match-2"];
+      const stable = current === settledSeq;
+      settledSeq = current;
+      if (!stable) await sleep(300);
+      return stable;
+    }, "match-2 seq to settle after pausing");
     const pausedSeqs = await seqByMatch();
     await waitForAsync(async () => {
       const seqs = await seqByMatch();

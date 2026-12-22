@@ -51,6 +51,14 @@ function naturalKey(message) {
   if (message.type === "chat" && message.message && message.message.id) {
     return `chat:${message.message.id}`;
   }
+  if (
+    message.type === "innings_summary" &&
+    message.summary &&
+    Number.isFinite(message.summary.matchNumber) &&
+    Number.isFinite(message.summary.innings)
+  ) {
+    return `innings_summary:${message.summary.matchNumber}:${message.summary.innings}`;
+  }
   return null;
 }
 

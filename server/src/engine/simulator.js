@@ -13,6 +13,10 @@ import {
   flushPendingMatchResults,
   inningsScore
 } from "../services/tournament-results.js";
+import {
+  flushPendingInningsSummaries,
+  flushPendingInningsSummariesForMatch
+} from "../services/innings-summary.js";
 import { enrichBall } from "../ai/commentary.js";
 import { getLeaderElection, pausedKey } from "./leader.js";
 
@@ -126,6 +130,22 @@ async function nextSeq(matchId) {
 
 async function advanceAfterInnings(match, teams) {
   const finished = match.innings;
+  const pendingSummary = {
+    matchNumber: match.matchNumber,
+    innings: finished.number,
+    teamCode: teams[finished.battingTeamIndex].code,
+    score: {
+      runs: finished.runs,
+      wickets: finished.wickets,
+      legalBalls: finished.legalBalls,
+      overs: oversText(finished.legalBalls)
+    }
+  };
+  if (!Array.isArray(match.pendingSummaries)) match.pendingSummaries = [];
+  const alreadyPending = match.pendingSummaries.some(
+    (entry) => entry.matchNumber === pendingSummary.matchNumber && entry.innings === pendingSummary.innings
+  );
+  if (!alreadyPending) match.pendingSummaries.push(pendingSummary);
   if (finished.number === 1) {
     match.firstInningsScore = `${teams[finished.battingTeamIndex].code} ${finished.runs}/${finished.wickets} (${oversText(finished.legalBalls)} ov)`;
     match.firstInnings = inningsScore(teams[finished.battingTeamIndex], finished);
@@ -153,12 +173,16 @@ async function advanceAfterInnings(match, teams) {
   }
   await match.save();
   await flushPendingMatchResult(match);
+  void flushPendingInningsSummariesForMatch(match).catch(() => {});
 }
 
 export async function simulateOneBallForMatch(matchId, outcome = randomOutcome()) {
   const match = await ensureMatch(matchId);
   if (!match) throw new Error(`Match not found: ${matchId}`);
   if (match.pendingResult) await flushPendingMatchResult(match);
+  if (match.pendingSummaries && match.pendingSummaries.length) {
+    void flushPendingInningsSummariesForMatch(match).catch(() => {});
+  }
   if (match.status === "innings_break") {
     if (match.breakTicksLeft > 0) {
       match.breakTicksLeft -= 1;
@@ -246,6 +270,7 @@ export async function startSimulator(intervalMs) {
   const matches = await ensureRegisteredMatches();
   if (running || generation !== startGeneration) return;
   await flushPendingMatchResults();
+  void flushPendingInningsSummaries().catch(() => {});
   if (running || generation !== startGeneration) return;
   running = true;
   runningMatchIds = matches.map((match) => match._id);

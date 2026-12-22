@@ -1,12 +1,12 @@
 import { Router } from "express";
-import { Ball, Match } from "../models.js";
+import { Ball, InningsSummary, Match } from "../models.js";
 import {
   queueBallForMatch,
   refreshMatchPaused,
   setMatchPaused
 } from "../engine/simulator.js";
 import { ensureMatch, ensureRegisteredMatches } from "../engine/match-registry.js";
-import { ballView, matchView } from "../views.js";
+import { ballView, matchView, summaryView } from "../views.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 
 export const matchesRouter = Router();
@@ -52,6 +52,26 @@ matchesRouter.get("/:id/balls", async (req, res, next) => {
       balls = await Ball.find({ matchId: match._id, seq: { $gt: since } }).sort({ seq: 1 }).limit(limit);
     }
     return res.json({ balls: balls.map(ballView), currentSeq: match.currentSeq });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+matchesRouter.get("/:id/summary", async (req, res, next) => {
+  try {
+    const match = await ensureMatch(req.params.id);
+    if (!match) return res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found" } });
+    const summaries = await InningsSummary.find({
+      matchId: match._id,
+      matchNumber: match.matchNumber
+    }).sort({ innings: 1 }).lean();
+    const views = summaries.map(summaryView);
+    return res.json({
+      matchId: match._id,
+      matchNumber: match.matchNumber,
+      summary: views.length ? views[views.length - 1] : null,
+      summaries: views
+    });
   } catch (error) {
     return next(error);
   }
