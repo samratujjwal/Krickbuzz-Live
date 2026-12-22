@@ -28,7 +28,15 @@ function scoreText(summary) {
   return `${summary.teamCode} ${summary.score.runs}/${summary.score.wickets} (${summary.score.overs} ov)`;
 }
 
-export default function InningsSummaryCard({ matchId, match, liveSummary = null }) {
+export function highlightText(summary, highlight, lang) {
+  if (lang === "hi" && summary && Array.isArray(summary.highlightsHi)) {
+    const hindi = summary.highlightsHi.find((entry) => entry && entry.kind === highlight.kind);
+    if (hindi && hindi.text) return hindi.text;
+  }
+  return highlight.text;
+}
+
+export default function InningsSummaryCard({ matchId, match, liveSummary = null, lang = "en" }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const status = match ? match.status : "";
@@ -100,9 +108,9 @@ export default function InningsSummaryCard({ matchId, match, liveSummary = null 
                 {latest.score.overs} ov · {inningsLabel(latest.innings)}
               </span>
             </p>
-            <ol className="summary-highlights">
+            <ol className="summary-highlights" lang={lang === "hi" ? "hi" : "en"}>
               {latest.highlights.map((highlight) => (
-                <li key={highlight.kind}>{highlight.text}</li>
+                <li key={highlight.kind}>{highlightText(latest, highlight, lang)}</li>
               ))}
             </ol>
             <div className="summary-lines">

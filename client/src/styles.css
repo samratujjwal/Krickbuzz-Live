@@ -27,6 +27,22 @@
   font-display: swap;
 }
 @font-face {
+  font-family: "Noto Sans Devanagari";
+  src: url("/fonts/noto-devanagari-400.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: "Noto Sans Devanagari";
+  src: url("/fonts/noto-devanagari-600.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0900-097F, U+200C-200D, U+25CC;
+}
+@font-face {
   font-family: "Barlow Condensed";
   src: url("/fonts/barlowcond-700.ttf") format("truetype");
   font-weight: 700;
@@ -46,7 +62,7 @@
   --text: #17211b;
   --muted: #5c6b60;
   --soft: #e7f0e9;
-  font-family: "Barlow", system-ui, sans-serif;
+  font-family: "Barlow", "Noto Sans Devanagari", system-ui, sans-serif;
   color: var(--text);
   background: var(--bg);
   font-variant-numeric: tabular-nums;
@@ -251,4 +267,16 @@ button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid 
   .summary-highlights { font-size: 16px; padding-left: 20px; }
   .summary-lines { padding: 12px 14px; }
   .summary-line-label { min-width: 0; }
+}
+
+.lang-toggle { display: inline-flex; border: 1px solid #355144; border-radius: 8px; overflow: hidden; flex: 0 0 auto; }
+.lang-btn { min-width: 48px; min-height: 48px; padding: 0 12px; border: 0; background: transparent; color: #d7e6db; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.lang-btn + .lang-btn { border-left: 1px solid #355144; }
+.lang-btn.selected { background: var(--pitch); color: #fff; }
+.lang-btn:focus-visible { outline: 3px solid var(--amber); outline-offset: -3px; }
+
+@media (max-width: 560px) {
+  .live-text { display: none; }
+  .topbar-actions { gap: 10px; }
+  .lang-btn { padding: 0 8px; }
 }

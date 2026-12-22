@@ -1039,6 +1039,7 @@ const SUMMARY_VIEW_KEYS = [
   "bestBowler",
   "createdAt",
   "highlights",
+  "highlightsHi",
   "id",
   "innings",
   "matchId",

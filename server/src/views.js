@@ -61,6 +61,10 @@ export function summaryView(summary) {
       kind: highlight.kind,
       text: highlight.text
     })),
+    highlightsHi: (summary.highlightsHi || []).map((highlight) => ({
+      kind: highlight.kind,
+      text: highlight.text
+    })),
     topScorer: summary.topScorer
       ? {
           name: summary.topScorer.name,
@@ -113,6 +117,8 @@ export function ballView(ball) {
     bowler: ball.bowler,
     commentary: ball.commentary,
     commentarySource: ball.commentarySource,
+    commentaryHi: ball.commentaryHi || null,
+    commentaryHiSource: ball.commentaryHiSource || "template",
     scoreAfter: ball.scoreAfter,
     createdAt: ball.createdAt
   };

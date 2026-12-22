@@ -11,6 +11,15 @@ import InningsSummaryCard from "./components/InningsSummaryCard.jsx";
 
 const TOKEN_KEY = "krikbuzz_token";
 const USER_KEY = "krikbuzz_user";
+const LANG_KEY = "krikbuzz-lang";
+
+function storedLang() {
+  try {
+    return localStorage.getItem(LANG_KEY) === "hi" ? "hi" : "en";
+  } catch {
+    return "en";
+  }
+}
 
 function storedUser() {
   try {
@@ -38,6 +47,7 @@ export default function App() {
   const [liveMessages, setLiveMessages] = useState([]);
   const [liveSummary, setLiveSummary] = useState(null);
   const [announcement, setAnnouncement] = useState("");
+  const [lang, setLang] = useState(storedLang);
   const lastSeqByMatch = useRef({});
   const liveRef = useRef(false);
   const tokenRef = useRef(token);
@@ -227,14 +237,16 @@ export default function App() {
         if (message.type === "commentary_update") {
           const update = message.ball || message;
           const seq = update.seq;
-          if (seq && update.commentary) {
+          if (seq && (update.commentary || update.commentaryHi)) {
             setBalls((current) =>
               current.map((ball) =>
                 ball.seq === seq
                   ? {
                       ...ball,
-                      commentary: update.commentary,
-                      commentarySource: update.commentarySource || "llm"
+                      commentary: update.commentary || ball.commentary,
+                      commentarySource: update.commentarySource || ball.commentarySource || "llm",
+                      commentaryHi: update.commentaryHi || ball.commentaryHi || null,
+                      commentaryHiSource: update.commentaryHiSource || ball.commentaryHiSource || "template"
                     }
                   : ball
               )
@@ -335,6 +347,13 @@ export default function App() {
     setError("");
   }
 
+  function chooseLang(nextLang) {
+    setLang(nextLang);
+    try {
+      localStorage.setItem(LANG_KEY, nextLang);
+    } catch {}
+  }
+
   function handleLogin(nextUser, nextToken) {
     setUser(nextUser);
     setToken(nextToken);
@@ -413,7 +432,35 @@ export default function App() {
       <header className="topbar">
         <div className="brand">Krikbuzz Live</div>
         <div className="topbar-actions">
-          <div className={`live${connected ? "" : " reconnecting"}`}><span className="dot" />{connected ? "LIVE" : "RECONNECTING"}</div>
+          <div className="lang-toggle" role="group" aria-label="Commentary language">
+            <button
+              type="button"
+              className={`lang-btn${lang === "en" ? " selected" : ""}`}
+              aria-pressed={lang === "en"}
+              aria-label="English commentary"
+              onClick={() => chooseLang("en")}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              className={`lang-btn${lang === "hi" ? " selected" : ""}`}
+              aria-pressed={lang === "hi"}
+              aria-label="Hindi commentary"
+              lang="hi"
+              onClick={() => chooseLang("hi")}
+            >
+              हिंदी
+            </button>
+          </div>
+          <div
+            className={`live${connected ? "" : " reconnecting"}`}
+            role="status"
+            aria-label={connected ? "Live" : "Reconnecting"}
+          >
+            <span className="dot" />
+            <span className="live-text">{connected ? "LIVE" : "RECONNECTING"}</span>
+          </div>
           {user ? (
             <>
               <span className="topbar-user">{user.name}</span>
@@ -478,6 +525,7 @@ export default function App() {
                 matchId={selectedMatchId}
                 match={match}
                 liveSummary={liveSummary}
+                lang={lang}
               />
               <PredictCard
                 match={match}
@@ -497,20 +545,24 @@ export default function App() {
             <div className="card feed">
               <h2>Ball by ball</h2>
               {balls.length === 0 && <p className="muted">First ball is on its way.</p>}
-              {balls.slice(0, 12).map((ball) => (
+              {balls.slice(0, 12).map((ball) => {
+                const hindi = lang === "hi" && ball.commentaryHi;
+                const source = hindi ? ball.commentaryHiSource : ball.commentarySource;
+                return (
                 <article className="ball" key={ball.seq}>
                   <span className="over-label">{ball.over - 1}.{ball.ballInOver}</span>
                   <span className={`chip ${ball.wicket ? "wicket" : ball.batRuns === 4 ? "four" : ball.batRuns === 6 ? "six" : ""}`}>
                     {ball.wicket ? "W" : ball.extraType === "wide" ? "wd" : ball.batRuns}
                   </span>
                   <div className="ball-body">
-                    <p>{ball.commentary}</p>
+                    <p lang={hindi ? "hi" : "en"}>{hindi ? ball.commentaryHi : ball.commentary}</p>
                     <span className="commentary-source">
-                      {ball.commentarySource === "llm" ? "AI commentary" : "Template commentary"}
+                      {source === "llm" ? "AI commentary" : "Template commentary"}
                     </span>
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
             <div className="column">
               <Leaderboard leaderboard={leaderboard} user={user} me={me} />

@@ -1,4 +1,5 @@
 import { TEAMS } from "./teams.js";
+import { hindiCommentaryFor } from "../hindi.js";
 
 export const MAX_OVERS = 20;
 export const MAX_WICKETS = 10;
@@ -97,6 +98,8 @@ export function applyOutcome(previous, outcome, teams = TEAMS) {
       bowler,
       commentary: commentaryFor(outcome, batter, bowler, state),
       commentarySource: "template",
+      commentaryHi: hindiCommentaryFor(outcome, batter, bowler, state),
+      commentaryHiSource: "template",
       scoreAfter: {
         runs: state.runs,
         wickets: state.wickets,

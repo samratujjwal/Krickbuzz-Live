@@ -236,33 +236,43 @@ describe("S12 PointsTable", () => {
   });
 });
 
-describe("S12 self-hosted Barlow fonts", () => {
+describe("S12 self-hosted Barlow and Devanagari fonts", () => {
   const faces = [...styles.matchAll(/@font-face \{([^}]+)\}/g)].map((match) => match[1]);
 
-  it("declares Barlow 400-700 and Barlow Condensed 700 from /fonts", () => {
-    expect(faces).toHaveLength(5);
+  it("declares Barlow 400-700, Noto Sans Devanagari 400/600 and Barlow Condensed 700 from /fonts", () => {
+    expect(faces).toHaveLength(7);
     const declared = faces.map((face) => ({
       family: face.match(/font-family: "([^"]+)"/)[1],
       weight: Number(face.match(/font-weight: (\d+)/)[1]),
       url: face.match(/url\("([^"]+)"\)/)[1],
-      swap: /font-display: swap/.test(face)
+      format: face.match(/format\("([^"]+)"\)/)[1],
+      swap: /font-display: swap/.test(face),
+      devanagariRange: /unicode-range: U\+0900-097F/.test(face)
     }));
     expect(declared).toEqual([
-      { family: "Barlow", weight: 400, url: "/fonts/barlow-400.ttf", swap: true },
-      { family: "Barlow", weight: 500, url: "/fonts/barlow-500.ttf", swap: true },
-      { family: "Barlow", weight: 600, url: "/fonts/barlow-600.ttf", swap: true },
-      { family: "Barlow", weight: 700, url: "/fonts/barlow-700.ttf", swap: true },
-      { family: "Barlow Condensed", weight: 700, url: "/fonts/barlowcond-700.ttf", swap: true }
+      { family: "Barlow", weight: 400, url: "/fonts/barlow-400.ttf", format: "truetype", swap: true, devanagariRange: false },
+      { family: "Barlow", weight: 500, url: "/fonts/barlow-500.ttf", format: "truetype", swap: true, devanagariRange: false },
+      { family: "Barlow", weight: 600, url: "/fonts/barlow-600.ttf", format: "truetype", swap: true, devanagariRange: false },
+      { family: "Barlow", weight: 700, url: "/fonts/barlow-700.ttf", format: "truetype", swap: true, devanagariRange: false },
+      { family: "Noto Sans Devanagari", weight: 400, url: "/fonts/noto-devanagari-400.woff2", format: "woff2", swap: true, devanagariRange: true },
+      { family: "Noto Sans Devanagari", weight: 600, url: "/fonts/noto-devanagari-600.woff2", format: "woff2", swap: true, devanagariRange: true },
+      { family: "Barlow Condensed", weight: 700, url: "/fonts/barlowcond-700.ttf", format: "truetype", swap: true, devanagariRange: false }
     ]);
+    expect(styles).toMatch(/font-family: "Barlow", "Noto Sans Devanagari"/);
   });
 
-  it("ships a real TTF file for every declared face", () => {
+  it("ships a real font file for every declared face, wOF2 for Devanagari and TTF for Barlow", () => {
     for (const face of faces) {
       const url = face.match(/url\("([^"]+)"\)/)[1];
       const file = path.join(root, "client/public", url);
       const bytes = readFileSync(file);
       expect(statSync(file).size, url).toBeGreaterThan(10000);
-      expect([...bytes.subarray(0, 4)], url).toEqual([0, 1, 0, 0]);
+      if (url.endsWith(".woff2")) {
+        expect(bytes.subarray(0, 4).toString("ascii"), url).toBe("wOF2");
+      } else {
+        expect(url, url).toMatch(/\.ttf$/);
+        expect([...bytes.subarray(0, 4)], url).toEqual([0, 1, 0, 0]);
+      }
     }
   });
 

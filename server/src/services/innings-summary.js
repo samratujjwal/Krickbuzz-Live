@@ -2,6 +2,7 @@ import { Ball, InningsSummary, Match } from "../models.js";
 import { oversText } from "../engine/scoring.js";
 import { hasLlmKey, llmComplete, validateNumbers } from "../ai/gateway.js";
 import { summaryView } from "../views.js";
+import { buildTemplateHighlightsHi, validateHindiLine } from "../hindi.js";
 
 export const TURNING_POINT_WICKET_RUNS = 10;
 
@@ -159,6 +160,7 @@ export function buildInningsSummaryPayload({ matchId, matchNumber, innings, team
     teamCode,
     score: normalizedScore,
     highlights: buildTemplateHighlights({ teamCode, score: normalizedScore, ...facts }),
+    highlightsHi: buildTemplateHighlightsHi({ teamCode, score: normalizedScore, ...facts }),
     topScorer: facts.topScorer,
     bestBowler: facts.bestBowler,
     turningPointOver: facts.turningPointOver,
@@ -727,22 +729,25 @@ export async function enrichInningsSummaryPayload(payload) {
   try {
     if (!hasLlmKey()) return payload;
     const prompt = [
-      "Rewrite these three cricket innings highlights, one line each, maximum 180 characters per line.",
+      "Rewrite these three cricket innings highlights in English and in Hindi (Devanagari script), one line each, maximum 180 characters per line.",
       "Use only the names and numbers in each highlight's facts. Do not invent names, numbers, shots, fielders, or events.",
       "Every number you write must appear in that highlight's facts. Write numbers as digits exactly as they appear in the facts; do not spell numbers out.",
       "Use the team code exactly as given in the facts. Do not use any player or team name that is not in that highlight's facts.",
-      "Reply with only a JSON array of exactly three strings, in the same order.",
+      "In the Hindi lines, keep player names and the team code exactly as written in the facts, in Latin letters. Write every other word in Devanagari.",
+      "Reply with only a JSON object of the form {\"highlights\": [\"...\", \"...\", \"...\"], \"highlightsHi\": [\"...\", \"...\", \"...\"]}, in the same order as the highlights given.",
       `Highlights: ${JSON.stringify(payload.highlights)}`
     ].join("\n");
     const text = await llmComplete(prompt);
     if (!text) return payload;
     const cleaned = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-    let lines;
+    let parsed;
     try {
-      lines = JSON.parse(cleaned);
+      parsed = JSON.parse(cleaned);
     } catch {
       return payload;
     }
+    const lines = Array.isArray(parsed) ? parsed : parsed && parsed.highlights;
+    const hindiLines = Array.isArray(parsed) ? null : parsed && parsed.highlightsHi;
     if (!Array.isArray(lines) || lines.length !== 3) return payload;
     const highlights = [];
     for (let index = 0; index < 3; index += 1) {
@@ -751,7 +756,34 @@ export async function enrichInningsSummaryPayload(payload) {
       if (!validateSummaryHighlight(line, payload.highlights[index].facts)) return payload;
       highlights.push({ ...payload.highlights[index], text: line });
     }
-    return { ...payload, highlights, source: "llm" };
+    const enriched = { ...payload, highlights, source: "llm" };
+    if (Array.isArray(hindiLines) && hindiLines.length === 3) {
+      const baseHi = Array.isArray(payload.highlightsHi) && payload.highlightsHi.length === 3
+        ? payload.highlightsHi
+        : payload.highlights.map((highlight) => ({ kind: highlight.kind, text: "" }));
+      const highlightsHi = [];
+      let hindiAccepted = true;
+      for (let index = 0; index < 3; index += 1) {
+        const line = typeof hindiLines[index] === "string" ? hindiLines[index].trim().replace(/^["']|["']$/g, "") : "";
+        const facts = payload.highlights[index].facts;
+        if (
+          !line ||
+          line.includes("\n") ||
+          line.length > 180 ||
+          !validateHindiLine(line, {
+            factNumbers: collectFactNumbers(facts),
+            factNames: [...collectFactNames(facts)],
+            factDecimals: collectFactDecimals(facts)
+          })
+        ) {
+          hindiAccepted = false;
+          break;
+        }
+        highlightsHi.push({ kind: baseHi[index].kind, text: line });
+      }
+      if (hindiAccepted) enriched.highlightsHi = highlightsHi;
+    }
+    return enriched;
   } catch {
     return payload;
   }

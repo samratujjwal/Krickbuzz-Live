@@ -68,6 +68,11 @@ const summaryHighlightSchema = new mongoose.Schema({
   facts: { type: mongoose.Schema.Types.Mixed, required: true }
 }, { _id: false });
 
+const summaryHighlightHiSchema = new mongoose.Schema({
+  kind: { type: String, enum: ["top_scorer", "best_bowler", "turning_point"], required: true },
+  text: { type: String, required: true, trim: true, maxlength: 280 }
+}, { _id: false });
+
 const inningsSummarySchema = new mongoose.Schema({
   matchId: { type: String, required: true },
   matchNumber: { type: Number, required: true },
@@ -88,6 +93,14 @@ const inningsSummarySchema = new mongoose.Schema({
     validate: {
       validator: (value) => Array.isArray(value) && value.length === 3,
       message: "highlights must contain exactly three entries"
+    }
+  },
+  highlightsHi: {
+    type: [summaryHighlightHiSchema],
+    default: [],
+    validate: {
+      validator: (value) => Array.isArray(value) && (value.length === 0 || value.length === 3),
+      message: "highlightsHi must contain zero or three entries"
     }
   },
   topScorer: {
@@ -188,6 +201,8 @@ const ballSchema = new mongoose.Schema({
   bowler: { type: String, required: true },
   commentary: { type: String, required: true },
   commentarySource: { type: String, enum: ["template", "llm"], default: "template" },
+  commentaryHi: { type: String, default: null },
+  commentaryHiSource: { type: String, enum: ["template", "llm"], default: "template" },
   scoreAfter: {
     runs: Number,
     wickets: Number,
