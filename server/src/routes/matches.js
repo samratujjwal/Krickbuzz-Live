@@ -5,7 +5,8 @@ import {
   refreshMatchPaused,
   setMatchPaused
 } from "../engine/simulator.js";
-import { ensureMatch, ensureRegisteredMatches } from "../engine/match-registry.js";
+import { ensureMatch, ensureRegisteredMatches, teamsForMatch } from "../engine/match-registry.js";
+import { aggregateMatchStats } from "../services/match-stats.js";
 import { ballView, matchView, summaryView } from "../views.js";
 import { requireAuth, requireRole } from "../middleware/auth.js";
 
@@ -72,6 +73,36 @@ matchesRouter.get("/:id/summary", async (req, res, next) => {
       summary: views.length ? views[views.length - 1] : null,
       summaries: views
     });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+matchesRouter.get("/:id/stats", async (req, res, next) => {
+  try {
+    const match = await ensureMatch(req.params.id);
+    if (!match) return res.status(404).json({ error: { code: "MATCH_NOT_FOUND", message: "Match not found" } });
+    const balls = await Ball.find({ matchId: match._id, matchNumber: match.matchNumber })
+      .sort({ seq: 1 })
+      .lean();
+    const firstInningsBattingIndex = match.innings.number === 1
+      ? match.innings.battingTeamIndex
+      : 1 - match.innings.battingTeamIndex;
+    const target = match.firstInnings
+      ? match.firstInnings.runs + 1
+      : match.innings.number === 2
+        ? match.innings.target
+        : null;
+    return res.json(aggregateMatchStats({
+      matchId: match._id,
+      matchNumber: match.matchNumber,
+      status: match.status,
+      currentInnings: match.innings.number,
+      teams: teamsForMatch(match),
+      firstInningsBattingIndex,
+      target,
+      balls
+    }));
   } catch (error) {
     return next(error);
   }

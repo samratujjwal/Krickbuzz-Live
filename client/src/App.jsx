@@ -12,6 +12,9 @@ import PlayerProfileSheet from "./components/PlayerProfileSheet.jsx";
 import TopPlayersCard from "./components/TopPlayersCard.jsx";
 import ReactionBar from "./components/ReactionBar.jsx";
 import ShareCardButton from "./components/ShareCardButton.jsx";
+import ScorecardView from "./components/ScorecardView.jsx";
+import MatchCharts from "./components/MatchCharts.jsx";
+import TabBar, { parseTabHash, tabHash } from "./components/TabBar.jsx";
 
 const TOKEN_KEY = "krikbuzz_token";
 const USER_KEY = "krikbuzz_user";
@@ -57,6 +60,9 @@ export default function App() {
   const [announcement, setAnnouncement] = useState("");
   const [lang, setLang] = useState(storedLang);
   const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [activeTab, setActiveTab] = useState(() =>
+    parseTabHash(typeof window !== "undefined" ? window.location.hash : "")
+  );
   const lastSeqByMatch = useRef({});
   const liveRef = useRef(false);
   const tokenRef = useRef(token);
@@ -67,6 +73,25 @@ export default function App() {
   const authHeaders = useCallback(() => (
     tokenRef.current ? { Authorization: `Bearer ${tokenRef.current}` } : {}
   ), []);
+
+  useEffect(() => {
+    function syncTabFromHash() {
+      setActiveTab(parseTabHash(window.location.hash));
+    }
+    window.addEventListener("hashchange", syncTabFromHash);
+    window.addEventListener("popstate", syncTabFromHash);
+    return () => {
+      window.removeEventListener("hashchange", syncTabFromHash);
+      window.removeEventListener("popstate", syncTabFromHash);
+    };
+  }, []);
+
+  function selectTab(tabId) {
+    setActiveTab(tabId);
+    if (window.location.hash !== tabHash(tabId)) {
+      window.history.pushState(null, "", tabHash(tabId));
+    }
+  }
 
   const fetchLeaderboard = useCallback(async (matchId = selectedRef.current) => {
     try {
@@ -601,6 +626,31 @@ export default function App() {
             </div>
             <strong>{match.battingTeam} {match.score.runs}/{match.score.wickets} · {match.score.overs} overs</strong>
           </section>
+          <section className="scorebug-strip" aria-label="Live score">
+            <span className="strip-team">{match.battingTeam}</span>
+            <span className="strip-score">{match.score.runs}/{match.score.wickets}</span>
+            <span className="strip-overs">{match.score.overs} ov</span>
+            <span className="strip-meta">CRR {match.score.crr}</span>
+            <span className="strip-meta">
+              {match.score.target
+                ? `Need ${match.score.runsNeeded} off ${match.score.ballsLeft}`
+                : `Projected ${match.score.projected ?? "-"}`}
+            </span>
+            <span className="strip-over" aria-label="This over">
+              {match.thisOver.length === 0 && <span className="strip-chip empty">·</span>}
+              {match.thisOver.map((chip, index) => (
+                <span key={index} className={`strip-chip ${chip === "W" ? "wicket" : chip === "4" ? "four" : chip === "6" ? "six" : ""}`}>{chip}</span>
+              ))}
+            </span>
+          </section>
+          <TabBar activeTab={activeTab} onSelect={selectTab} />
+          <div
+            className="tab-panel"
+            role="tabpanel"
+            id="panel-live"
+            aria-labelledby="tab-live"
+            hidden={activeTab !== "live"}
+          >
           <section className="grid">
             <div className="column">
               <div className="card scorebug">
@@ -671,22 +721,6 @@ export default function App() {
                 liveSummary={liveSummary}
                 lang={lang}
               />
-              <PredictCard
-                match={match}
-                user={user}
-                token={token}
-                leaderboard={leaderboard}
-                myPrediction={myPrediction}
-                onPredict={handlePredict}
-                currentOverRuns={currentOverRuns}
-                busy={predictBusy}
-                message={predictMessage}
-                captainState={captainState}
-                onPickCaptain={handlePickCaptain}
-                onRetryCaptain={() => fetchCaptain(selectedMatchId)}
-                captainBusy={captainBusy}
-                captainMessage={captainMessage}
-              />
               {user?.role === "admin" && (
                 <AdminControls key={selectedMatchId} matchId={selectedMatchId} token={token} />
               )}
@@ -727,19 +761,85 @@ export default function App() {
                   onSignIn={() => setLoginOpen(true)}
                 />
               </section>
-              <section className="card chat-card" aria-label="Fan chat">
-                <h2>Fan chat</h2>
-                <ChatPanel
-                  key={selectedMatchId}
-                  matchId={selectedMatchId}
-                  user={user}
-                  token={token}
-                  liveMessages={liveMessages}
-                  onSignIn={() => setLoginOpen(true)}
-                />
-              </section>
             </div>
           </section>
+          </div>
+          <div
+            className="tab-panel"
+            role="tabpanel"
+            id="panel-scorecard"
+            aria-labelledby="tab-scorecard"
+            hidden={activeTab !== "scorecard"}
+          >
+            <ScorecardView
+              key={selectedMatchId}
+              matchId={selectedMatchId}
+              match={match}
+              balls={balls}
+            />
+          </div>
+          <div
+            className="tab-panel"
+            role="tabpanel"
+            id="panel-stats"
+            aria-labelledby="tab-stats"
+            hidden={activeTab !== "stats"}
+          >
+            <MatchCharts
+              key={selectedMatchId}
+              matchId={selectedMatchId}
+              match={match}
+              balls={balls}
+            />
+          </div>
+          <div
+            className="tab-panel"
+            role="tabpanel"
+            id="panel-predict"
+            aria-labelledby="tab-predict"
+            hidden={activeTab !== "predict"}
+          >
+            <div className="predict-panel-grid">
+          <PredictCard
+            match={match}
+            user={user}
+            token={token}
+            leaderboard={leaderboard}
+            myPrediction={myPrediction}
+            onPredict={handlePredict}
+            currentOverRuns={currentOverRuns}
+            busy={predictBusy}
+            message={predictMessage}
+            captainState={captainState}
+            onPickCaptain={handlePickCaptain}
+            onRetryCaptain={() => fetchCaptain(selectedMatchId)}
+            captainBusy={captainBusy}
+            captainMessage={captainMessage}
+          />
+              <Leaderboard leaderboard={leaderboard} user={user} me={me} />
+            </div>
+          </div>
+          <div
+            className="tab-panel"
+            role="tabpanel"
+            id="panel-chat"
+            aria-labelledby="tab-chat"
+            hidden={activeTab !== "chat"}
+          >
+            <div className="chat-panel-wrap">
+          <section className="card chat-card" aria-label="Fan chat">
+            <h2>Fan chat</h2>
+            <ChatPanel
+              key={selectedMatchId}
+              matchId={selectedMatchId}
+              user={user}
+              token={token}
+              liveMessages={liveMessages}
+              onSignIn={() => setLoginOpen(true)}
+            />
+          </section>
+            </div>
+          </div>
         </>
       )}
       <LoginSheet
