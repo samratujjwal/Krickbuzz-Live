@@ -88,20 +88,22 @@ export default function LoginSheet({ open, onClose, onLogin, lang = "en" }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const emailRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return undefined;
     setError("");
     const timer = setTimeout(() => emailRef.current?.focus(), 50);
     function onKey(event) {
-      if (event.key === "Escape") onClose?.();
+      if (event.key === "Escape") onCloseRef.current?.();
     }
     document.addEventListener("keydown", onKey);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("keydown", onKey);
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
