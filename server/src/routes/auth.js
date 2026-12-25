@@ -33,7 +33,7 @@ authRouter.post("/signup", async (req, res, next) => {
     if (existing) {
       return res.status(409).json({ error: { code: "EMAIL_TAKEN", message: "An account with this email already exists" } });
     }
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await bcrypt.hash(password, 10);
     const user = await User.create({ name, email, passwordHash, role: "fan" });
     await getLeaderboardCache().update(user);
     return res.status(201).json({ token: signToken(user), user: publicUser(user) });

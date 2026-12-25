@@ -4,11 +4,18 @@ import { User } from "./models.js";
 
 async function ensureUser(name, email, password, role) {
   const existing = await User.findOne({ email: email.toLowerCase() });
-  if (existing) return existing;
+  if (existing) {
+    const cost = Number(String(existing.passwordHash).split("$")[2]);
+    if (Number.isFinite(cost) && cost > 10) {
+      existing.passwordHash = await bcrypt.hash(password, 10);
+      await existing.save();
+    }
+    return existing;
+  }
   return User.create({
     name,
     email: email.toLowerCase(),
-    passwordHash: await bcrypt.hash(password, 12),
+    passwordHash: await bcrypt.hash(password, 10),
     role
   });
 }
