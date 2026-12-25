@@ -1,6 +1,7 @@
 import { CaptainBadge } from "./PredictCard.jsx";
+import { t } from "../i18n.js";
 
-export default function Leaderboard({ leaderboard = [], user, me = null }) {
+export default function Leaderboard({ leaderboard = [], user, me = null, lang = "en" }) {
   const myEntry = user
     ? leaderboard.find((entry) => entry.userId === user.id)
     : null;
@@ -9,20 +10,20 @@ export default function Leaderboard({ leaderboard = [], user, me = null }) {
   const myCaptain = me?.captain ?? myEntry?.captain ?? null;
 
   return (
-    <section className="card leaderboard-card" aria-label="Leaderboard">
-      <h2>Leaderboard</h2>
+    <section className="card leaderboard-card" aria-label={t(lang, "leaderboard.title")}>
+      <h2>{t(lang, "leaderboard.title")}</h2>
       {user && (
         <div className="rank-pinned">
           <span className="rank-pinned-main">
-            <span>{myRank ? `Your rank ${myRank}` : "Your rank —"}</span>
-            <CaptainBadge captain={myCaptain} />
+            <span>{myRank ? t(lang, "leaderboard.yourRank", { rank: myRank }) : t(lang, "leaderboard.yourRankNone")}</span>
+            <CaptainBadge captain={myCaptain} lang={lang} />
           </span>
-          <strong>{myPoints} pts</strong>
+          <strong>{t(lang, "points.pts", { points: myPoints })}</strong>
         </div>
       )}
       {(leaderboard.length === 0 ||
         leaderboard.every((entry) => !entry.points)) && (
-        <p className="muted">No points yet. Predict an over and the first scored over fills this board.</p>
+        <p className="muted">{t(lang, "leaderboard.empty")}</p>
       )}
       <ol className="rank-list">
         {leaderboard.slice(0, 10).map((entry) => (
@@ -33,7 +34,7 @@ export default function Leaderboard({ leaderboard = [], user, me = null }) {
             <span className="rank-num">{entry.rank}</span>
             <span className="rank-name">
               <span className="rank-name-text">{entry.name}</span>
-              <CaptainBadge captain={entry.captain} />
+              <CaptainBadge captain={entry.captain} lang={lang} />
             </span>
             <span className={`rank-move${entry.movement > 0 ? " up" : entry.movement < 0 ? " down" : ""}`}>
               {entry.movement > 0 ? `+${entry.movement}` : entry.movement < 0 ? `${entry.movement}` : "—"}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { messageText, t } from "../i18n.js";
 
 function formatNetRunRate(value) {
   const number = Number(value) || 0;
@@ -6,7 +7,7 @@ function formatNetRunRate(value) {
   return `${sign}${Math.abs(number).toFixed(3)}`;
 }
 
-export default function PointsTable() {
+export default function PointsTable({ lang = "en" }) {
   const [table, setTable] = useState(null);
   const [error, setError] = useState("");
 
@@ -21,7 +22,7 @@ export default function PointsTable() {
         setTable(Array.isArray(data.table) ? data.table : []);
         setError("");
       } catch {
-        if (alive) setError("Points table could not load. Retrying shortly.");
+        if (alive) setError({ key: "points.error" });
       }
     }
     load();
@@ -33,33 +34,33 @@ export default function PointsTable() {
   }, []);
 
   return (
-    <section className="card points-card" aria-label="Points table">
-      <h2>Points table</h2>
+    <section className="card points-card" aria-label={t(lang, "points.title")}>
+      <h2>{t(lang, "points.title")}</h2>
       {table === null && !error && (
-        <p className="muted points-note" aria-busy="true">Loading points table...</p>
+        <p className="muted points-note" aria-busy="true">{t(lang, "points.loading")}</p>
       )}
       {error && table === null && (
-        <p className="points-error" role="alert">{error}</p>
+        <p className="points-error" role="alert">{messageText(lang, error)}</p>
       )}
       {table !== null && table.length === 0 && (
-        <p className="muted points-note">No results yet. The table fills in as matches finish.</p>
+        <p className="muted points-note">{t(lang, "points.empty")}</p>
       )}
       {table !== null && table.length > 0 && (
         <>
           <table className="points-table">
             <caption className="sr-only">
-              Tournament standings by points, then net run rate
+              {t(lang, "points.caption")}
             </caption>
             <thead>
               <tr>
-                <th scope="col"><span className="sr-only">Position</span>#</th>
-                <th scope="col">Team</th>
-                <th scope="col">P</th>
-                <th scope="col">W</th>
-                <th scope="col">L</th>
-                <th scope="col">T</th>
-                <th scope="col">Pts</th>
-                <th scope="col">NRR</th>
+                <th scope="col"><span className="sr-only">{t(lang, "points.position")}</span>#</th>
+                <th scope="col">{t(lang, "points.team")}</th>
+                <th scope="col">{t(lang, "points.colPlayed")}</th>
+                <th scope="col">{t(lang, "points.colWon")}</th>
+                <th scope="col">{t(lang, "points.colLost")}</th>
+                <th scope="col">{t(lang, "points.colTied")}</th>
+                <th scope="col">{t(lang, "points.colPts")}</th>
+                <th scope="col">{t(lang, "points.colNrr")}</th>
               </tr>
             </thead>
             <tbody>
@@ -80,7 +81,7 @@ export default function PointsTable() {
               ))}
             </tbody>
           </table>
-          {error && <p className="points-error" role="alert">{error}</p>}
+          {error && <p className="points-error" role="alert">{messageText(lang, error)}</p>}
         </>
       )}
     </section>

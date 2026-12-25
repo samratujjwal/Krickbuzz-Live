@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { messageText, t } from "../i18n.js";
 
-const SUGGESTIONS = [
-  "Who is the top scorer?",
-  "How many sixes so far?",
-  "What is the run rate?",
-  "How many runs are needed?"
+const SUGGESTION_KEYS = [
+  "ask.suggestTopScorer",
+  "ask.suggestSixes",
+  "ask.suggestRunRate",
+  "ask.suggestNeeded"
 ];
 
 const styles = {
@@ -12,11 +13,13 @@ const styles = {
   chips: { display: "flex", flexWrap: "wrap", gap: 8 },
   chip: {
     minHeight: 48,
+    maxWidth: "100%",
+    overflowWrap: "anywhere",
     padding: "8px 14px",
     border: "1px solid var(--line)",
     borderRadius: 999,
     background: "var(--card)",
-    color: "var(--pitch-dark)",
+    color: "var(--pitch-text)",
     font: "inherit",
     fontSize: 15,
     fontWeight: 600,
@@ -41,7 +44,7 @@ const styles = {
     border: 0,
     borderRadius: 8,
     background: "var(--pitch)",
-    color: "#fff",
+    color: "var(--on-ink)",
     font: "inherit",
     fontSize: 16,
     fontWeight: 700,
@@ -56,7 +59,7 @@ const styles = {
     gap: 8
   },
   refusal: {
-    background: "#eef1ee",
+    background: "var(--bubble)",
     borderRadius: 10,
     padding: "14px 16px",
     display: "flex",
@@ -65,11 +68,11 @@ const styles = {
   },
   question: { fontSize: 14, fontWeight: 600, color: "var(--muted)" },
   answerText: { fontSize: 17, lineHeight: 1.45 },
-  evidence: { fontSize: 14, fontWeight: 600, color: "var(--pitch-dark)" },
+  evidence: { fontSize: 14, fontWeight: 600, color: "var(--pitch-text)" },
   error: {
-    background: "#fdf0ef",
-    border: "1px solid #f5c8c4",
-    color: "#962820",
+    background: "var(--danger-bg)",
+    border: "1px solid var(--danger-line)",
+    color: "var(--danger-text)",
     borderRadius: 10,
     padding: "10px 14px",
     fontSize: 15
@@ -83,12 +86,13 @@ const styles = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 12
   },
   signIn: {
     border: 0,
     background: "none",
-    color: "var(--pitch-dark)",
+    color: "var(--pitch-text)",
     font: "inherit",
     fontWeight: 700,
     cursor: "pointer",
@@ -103,7 +107,7 @@ const styles = {
     border: "1px solid var(--line)",
     borderRadius: 8,
     background: "var(--card)",
-    color: "var(--pitch-dark)",
+    color: "var(--pitch-text)",
     cursor: "pointer",
     display: "inline-flex",
     alignItems: "center",
@@ -113,7 +117,7 @@ const styles = {
   micListening: {
     background: "var(--live)",
     borderColor: "var(--live)",
-    color: "#fff"
+    color: "var(--on-ink)"
   },
   listening: {
     display: "flex",
@@ -124,7 +128,7 @@ const styles = {
     padding: "10px 14px",
     fontSize: 15,
     fontWeight: 600,
-    color: "var(--pitch-dark)"
+    color: "var(--pitch-text)"
   }
 };
 
@@ -133,21 +137,21 @@ export function getSpeechRecognitionCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
 
-export function voiceErrorMessage(code) {
+export function voiceErrorMessage(code, lang = "en") {
   if (code === "not-allowed" || code === "service-not-allowed") {
-    return "Microphone permission was denied. Allow microphone access in your browser, or type your question.";
+    return t(lang, "ask.voiceDenied");
   }
   if (code === "no-speech") {
-    return "No speech was heard. Try again, or type your question.";
+    return t(lang, "ask.voiceNoSpeech");
   }
   if (code === "audio-capture") {
-    return "No microphone was found. Connect one, or type your question.";
+    return t(lang, "ask.voiceNoMic");
   }
   if (code === "network") {
-    return "Voice recognition needs a network connection in this browser. Check your connection, or type your question.";
+    return t(lang, "ask.voiceNetwork");
   }
   if (code === "aborted") return "";
-  return "Voice input stopped unexpectedly. Try again, or type your question.";
+  return t(lang, "ask.voiceStopped");
 }
 
 function MicIcon() {
@@ -171,17 +175,17 @@ function MicIcon() {
   );
 }
 
-function evidenceLine(result) {
+function evidenceLine(result, lang = "en") {
   const basedOn = result?.basedOn || {};
-  const parts = ["From match data"];
+  const parts = [t(lang, "ask.fromData")];
   if (basedOn.overs !== undefined && basedOn.overs !== null && basedOn.overs !== "") {
-    parts.push(`${basedOn.overs} overs`);
+    parts.push(t(lang, "ask.oversPart", { overs: basedOn.overs }));
   }
   if (basedOn.score) parts.push(String(basedOn.score));
   return parts.join(" · ");
 }
 
-export default function AskPanel({ matchId, user, token, onSignIn }) {
+export default function AskPanel({ matchId, user, token, onSignIn, lang = "en" }) {
   const [question, setQuestion] = useState("");
   const [result, setResult] = useState(null);
   const [askedQuestion, setAskedQuestion] = useState("");
@@ -240,13 +244,13 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
         setAskedQuestion(trimmed);
         setQuestion("");
       } else if (res.status === 401) {
-        setError("Your session has expired. Sign in again to ask the match.");
+        setError({ key: "ask.sessionExpired" });
         if (onSignIn) onSignIn();
       } else {
-        setError(data.error?.message || "The match could not answer that. Try again.");
+        setError(data.error?.message || { key: "ask.fail" });
       }
     } catch {
-      setError("The match could not answer that. Check your connection and try again.");
+      setError({ key: "ask.connFail" });
     } finally {
       setAsking(false);
     }
@@ -271,10 +275,10 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
     try {
       recognition = new SpeechRecognitionCtor();
     } catch {
-      setVoiceError(voiceErrorMessage(""));
+      setVoiceError(voiceErrorMessage("", lang));
       return;
     }
-    recognition.lang = "en-IN";
+    recognition.lang = lang === "hi" ? "hi-IN" : "en-IN";
     recognition.interimResults = true;
     recognition.continuous = false;
     recognition.maxAlternatives = 1;
@@ -301,7 +305,7 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
       if (recognitionRef.current !== recognition) return;
       recognitionRef.current = null;
       setListening(false);
-      const message = voiceErrorMessage(event ? event.error : "");
+      const message = voiceErrorMessage(event ? event.error : "", lang);
       if (message) setVoiceError(message);
     };
     recognition.onend = () => {
@@ -316,22 +320,22 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
     } catch {
       recognitionRef.current = null;
       setListening(false);
-      setVoiceError(voiceErrorMessage(""));
+      setVoiceError(voiceErrorMessage("", lang));
     }
   }
 
   return (
-    <section style={styles.panel} aria-label="Ask the match">
+    <section style={styles.panel} aria-label={t(lang, "ask.cardTitle")}>
       <div style={styles.chips}>
-        {SUGGESTIONS.map((suggestion) => (
+        {SUGGESTION_KEYS.map((suggestionKey) => (
           <button
-            key={suggestion}
+            key={suggestionKey}
             type="button"
             style={{ ...styles.chip, opacity: asking ? 0.55 : 1 }}
             disabled={asking}
-            onClick={() => ask(suggestion)}
+            onClick={() => ask(t("en", suggestionKey))}
           >
-            {suggestion}
+            {t(lang, suggestionKey)}
           </button>
         ))}
       </div>
@@ -340,15 +344,15 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
           <div style={styles.question}>{askedQuestion}</div>
           <div style={styles.answerText}>{result.answer}</div>
           {result.grounded ? (
-            <div style={styles.evidence}>{evidenceLine(result)}</div>
+            <div style={styles.evidence}>{evidenceLine(result, lang)}</div>
           ) : (
-            <div style={styles.question}>Not in the match data, so no number is invented.</div>
+            <div style={styles.question}>{t(lang, "ask.notInData")}</div>
           )}
         </div>
       )}
       {error && (
         <div style={styles.error} role="alert">
-          {error}
+          {messageText(lang, error)}
         </div>
       )}
       {voiceError && (
@@ -359,13 +363,13 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
       {listening && (
         <div style={styles.listening} role="status" aria-live="polite">
           <span className="voice-listening-dot" aria-hidden="true" />
-          <span>Listening... speak now, or tap the mic again to stop.</span>
+          <span>{t(lang, "ask.listening")}</span>
         </div>
       )}
       {user && token ? (
         <form style={styles.form} onSubmit={submit}>
           <label htmlFor="ask-input" className="sr-only">
-            Ask the match a question
+            {t(lang, "ask.inputLabel")}
           </label>
           <input
             id="ask-input"
@@ -373,7 +377,7 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             maxLength={280}
-            placeholder="Ask about this match..."
+            placeholder={t(lang, "ask.placeholder")}
             autoComplete="off"
           />
           {voiceSupported && (
@@ -386,8 +390,8 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
               }}
               disabled={asking}
               aria-pressed={listening}
-              aria-label={listening ? "Stop listening" : "Ask by voice"}
-              title={listening ? "Stop listening" : "Ask by voice"}
+              aria-label={t(lang, listening ? "ask.micStop" : "ask.micStart")}
+              title={t(lang, listening ? "ask.micStop" : "ask.micStart")}
               onClick={toggleVoice}
             >
               <MicIcon />
@@ -399,15 +403,15 @@ export default function AskPanel({ matchId, user, token, onSignIn }) {
             disabled={asking || !question.trim()}
             aria-busy={asking}
           >
-            {asking ? "Asking..." : "Ask"}
+            {t(lang, asking ? "ask.asking" : "ask.button")}
           </button>
         </form>
       ) : (
         <div style={styles.guest}>
-          <span>Sign in to ask the match</span>
+          <span>{t(lang, "ask.guest")}</span>
           {onSignIn && (
             <button type="button" style={styles.signIn} onClick={onSignIn}>
-              Sign in
+              {t(lang, "auth.signIn")}
             </button>
           )}
         </div>

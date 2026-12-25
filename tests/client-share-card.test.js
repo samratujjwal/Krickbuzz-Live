@@ -651,7 +651,7 @@ describe("A15 share card button", () => {
     expect(buttonSource).toContain('setState("shared")');
     expect(buttonSource).toContain('setState("downloaded")');
     expect(buttonSource).toContain('error.name === "AbortError"');
-    expect(buttonSource).toContain("Share cancelled. The scorecard was not sent.");
+    expect(buttonSource).toContain('"share.cancelled"');
     expect(buttonSource).toContain('setState("error")');
     expect(buttonSource).toContain("busyRef.current");
   });

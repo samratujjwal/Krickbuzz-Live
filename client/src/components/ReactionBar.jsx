@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { inningsLabel, messageText, t } from "../i18n.js";
 
 export const REACTION_KINDS = [
   { kind: "clap", label: "Clap" },
@@ -88,7 +89,7 @@ const ICONS = {
   heart: HeartIcon
 };
 
-export default function ReactionBar({ matchId, match, user, token, liveReactions, onSignIn }) {
+export default function ReactionBar({ matchId, match, user, token, liveReactions, onSignIn, lang = "en" }) {
   const over = reactionOver(match);
   const matchNumber = match ? match.matchNumber : null;
   const innings = match ? match.innings : null;
@@ -160,28 +161,28 @@ export default function ReactionBar({ matchId, match, user, token, liveReactions
           setCounts((current) => mergeCounts(current, data.counts));
         }
       } else if (res.status === 401) {
-        setMessage("Your session has expired. Sign in again to react.");
+        setMessage({ key: "reactions.sessionExpired" });
         if (onSignIn) onSignIn();
       } else if (res.status === 429) {
-        setMessage(data.error?.message || "Too many reactions. Wait a few seconds and try again.");
+        setMessage(data.error?.message || { key: "reactions.tooMany" });
       } else {
-        setMessage(data.error?.message || "Reaction could not be sent. Try again.");
+        setMessage(data.error?.message || { key: "reactions.fail" });
       }
     } catch {
-      setMessage("Reaction could not be sent. Check your connection and try again.");
+      setMessage({ key: "reactions.connFail" });
     }
   }
 
   return (
-    <section className="card reaction-card" aria-label="Fan reactions">
+    <section className="card reaction-card" aria-label={t(lang, "reactions.title")}>
       <div className="reaction-head">
-        <h2>Fan reactions</h2>
+        <h2>{t(lang, "reactions.title")}</h2>
         <span className="reaction-scope">
-          {innings === 1 ? "1st" : "2nd"} innings · Over {over}
+          {t(lang, "reactions.scope", { innings: inningsLabel(lang, innings), over })}
         </span>
       </div>
-      <div className="reaction-row" role="group" aria-label="React to this over">
-        {REACTION_KINDS.map(({ kind, label }) => {
+      <div className="reaction-row" role="group" aria-label={t(lang, "reactions.groupAria")}>
+        {REACTION_KINDS.map(({ kind }) => {
           const Icon = ICONS[kind];
           const count = counts[kind] || 0;
           return (
@@ -189,7 +190,7 @@ export default function ReactionBar({ matchId, match, user, token, liveReactions
               key={kind}
               type="button"
               className={`reaction-btn reaction-${kind}`}
-              aria-label={`${label} reaction, ${count} this over`}
+              aria-label={t(lang, "reactions.btnAria", { label: t(lang, `reaction.${kind}`), count })}
               onClick={() => react(kind)}
             >
               <span
@@ -199,15 +200,15 @@ export default function ReactionBar({ matchId, match, user, token, liveReactions
                 <Icon />
               </span>
               <span className="reaction-count">{count}</span>
-              <span className="reaction-label">{label}</span>
+              <span className="reaction-label">{t(lang, `reaction.${kind}`)}</span>
             </button>
           );
         })}
       </div>
-      {!user && <p className="reaction-note">Sign in to react to this over.</p>}
+      {!user && <p className="reaction-note">{t(lang, "reactions.guest")}</p>}
       {message && (
         <p className="reaction-message" role="status">
-          {message}
+          {messageText(lang, message)}
         </p>
       )}
     </section>

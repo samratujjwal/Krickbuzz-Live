@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { messageText, t } from "../i18n.js";
 
 const styles = {
   panel: { display: "flex", flexDirection: "column", gap: 12 },
   list: { display: "flex", flexDirection: "column", gap: 8, maxHeight: 420, overflowY: "auto", paddingRight: 4 },
-  bubble: { background: "#eef1ee", borderRadius: 10, padding: "8px 12px", maxWidth: "88%", alignSelf: "flex-start" },
+  bubble: { background: "var(--bubble)", borderRadius: 10, padding: "8px 12px", maxWidth: "88%", alignSelf: "flex-start" },
   ownBubble: { background: "var(--soft)", alignSelf: "flex-end" },
   name: { fontSize: 13, fontWeight: 600, color: "var(--muted)", marginBottom: 2 },
   text: { fontSize: 16, lineHeight: 1.35, overflowWrap: "anywhere" },
-  blocked: { background: "#fdf0ef", border: "1px solid #f5c8c4", color: "#962820", borderRadius: 10, padding: "8px 12px", fontSize: 15 },
+  blocked: { background: "var(--danger-bg)", border: "1px solid var(--danger-line)", color: "var(--danger-text)", borderRadius: 10, padding: "8px 12px", fontSize: 15 },
   form: { display: "flex", gap: 8 },
   input: {
     flex: 1,
+    minWidth: 0,
     minHeight: 48,
     border: "1px solid var(--line)",
     borderRadius: 8,
@@ -26,7 +28,7 @@ const styles = {
     border: 0,
     borderRadius: 8,
     background: "var(--pitch)",
-    color: "#fff",
+    color: "var(--on-ink)",
     font: "inherit",
     fontSize: 16,
     fontWeight: 700,
@@ -41,12 +43,13 @@ const styles = {
     display: "flex",
     justifyContent: "space-between",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 12
   },
   signIn: {
     border: 0,
     background: "none",
-    color: "var(--pitch-dark)",
+    color: "var(--pitch-text)",
     font: "inherit",
     fontWeight: 700,
     cursor: "pointer",
@@ -60,7 +63,7 @@ function unwrap(entry) {
   return entry.type === "chat" && entry.message ? entry.message : entry;
 }
 
-export default function ChatPanel({ matchId, user, token, liveMessages = [], onSignIn }) {
+export default function ChatPanel({ matchId, user, token, liveMessages = [], onSignIn, lang = "en" }) {
   const [history, setHistory] = useState([]);
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
@@ -80,7 +83,7 @@ export default function ChatPanel({ matchId, user, token, liveMessages = [], onS
         if (alive) setHistory(data.messages || []);
       })
       .catch(() => {
-        if (alive) setLoadError("Chat history could not load. Live messages will still appear.");
+        if (alive) setLoadError({ key: "chat.loadError" });
       });
     return () => {
       alive = false;
@@ -129,28 +132,28 @@ export default function ChatPanel({ matchId, user, token, liveMessages = [], onS
         setHistory((current) => [...current, data.message]);
         setDraft("");
       } else if (res.status === 422) {
-        setNotice(data.error?.message || "That message was blocked by moderation.");
+        setNotice(data.error?.message || { key: "chat.blocked" });
       } else if (res.status === 429) {
         const retryAfter = Number(res.headers.get("Retry-After")) || 10;
         setCooldown(retryAfter);
-        setNotice(data.error?.message || "Too many messages. Slow down a little.");
+        setNotice(data.error?.message || { key: "chat.tooMany" });
       } else {
-        setNotice(data.error?.message || "Message could not be sent. Try again.");
+        setNotice(data.error?.message || { key: "chat.sendFail" });
       }
     } catch {
-      setNotice("Message could not be sent. Check your connection and try again.");
+      setNotice({ key: "chat.connFail" });
     } finally {
       setSending(false);
     }
   }
 
   return (
-    <section style={styles.panel} aria-label="Fan chat">
+    <section style={styles.panel} aria-label={t(lang, "chat.cardTitle")}>
       <div style={styles.list} ref={listRef} aria-live="polite">
         {messages.length === 0 && !loadError && (
-          <p style={styles.meta}>No messages yet. Start the conversation.</p>
+          <p style={styles.meta}>{t(lang, "chat.empty")}</p>
         )}
-        {loadError && <p style={styles.meta}>{loadError}</p>}
+        {loadError && <p style={styles.meta}>{messageText(lang, loadError)}</p>}
         {messages.map((message) => {
           const own = user && String(message.userId) === String(user.id);
           return (
@@ -158,21 +161,21 @@ export default function ChatPanel({ matchId, user, token, liveMessages = [], onS
               key={message.id}
               style={{ ...styles.bubble, ...(own ? styles.ownBubble : {}) }}
             >
-              <div style={styles.name}>{own ? "You" : message.name}</div>
+              <div style={styles.name}>{own ? t(lang, "chat.you") : message.name}</div>
               <div style={styles.text}>{message.text}</div>
             </article>
           );
         })}
         {notice && (
           <div style={styles.blocked} role="alert">
-            {notice}
+            {messageText(lang, notice)}
           </div>
         )}
       </div>
       {user && token ? (
         <form style={styles.form} onSubmit={send}>
           <label htmlFor="chat-input" style={{ position: "absolute", left: -9999 }}>
-            Chat message
+            {t(lang, "chat.inputLabel")}
           </label>
           <input
             id="chat-input"
@@ -180,7 +183,7 @@ export default function ChatPanel({ matchId, user, token, liveMessages = [], onS
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             maxLength={280}
-            placeholder={cooldown > 0 ? `Wait ${cooldown}s to send again` : "Say something..."}
+            placeholder={cooldown > 0 ? t(lang, "chat.cooldownPlaceholder", { seconds: cooldown }) : t(lang, "chat.placeholder")}
             disabled={cooldown > 0}
             autoComplete="off"
           />
@@ -189,15 +192,15 @@ export default function ChatPanel({ matchId, user, token, liveMessages = [], onS
             style={{ ...styles.send, opacity: sending || cooldown > 0 || !draft.trim() ? 0.55 : 1 }}
             disabled={sending || cooldown > 0 || !draft.trim()}
           >
-            {cooldown > 0 ? `${cooldown}s` : "Send"}
+            {cooldown > 0 ? t(lang, "chat.cooldownBtn", { seconds: cooldown }) : t(lang, "chat.send")}
           </button>
         </form>
       ) : (
         <div style={styles.guest}>
-          <span>Sign in to join the chat</span>
+          <span>{t(lang, "chat.guest")}</span>
           {onSignIn && (
             <button type="button" style={styles.signIn} onClick={onSignIn}>
-              Sign in
+              {t(lang, "auth.signIn")}
             </button>
           )}
         </div>

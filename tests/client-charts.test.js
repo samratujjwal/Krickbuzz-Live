@@ -259,9 +259,9 @@ describe("MatchCharts wiring", () => {
     expect(source).toContain("<svg");
     expect(source).not.toMatch(/from "(recharts|chart\.js|d3|victory|echarts)"/);
     const styles = read("client/src/styles.css");
-    expect(styles).toContain(".chart-bar { fill: var(--pitch); }");
+    expect(styles).toContain(".chart-bar { fill: var(--chart-pitch); }");
     expect(styles).toContain(".chart-wicket { fill: var(--live); }");
-    expect(styles).toContain(".chart-line-2 { stroke: var(--amber);");
+    expect(styles).toContain(".chart-line-2 { stroke: var(--chart-amber);");
     expect(styles).toContain('font-family: "Barlow Condensed", sans-serif; font-variant-numeric: tabular-nums;');
     expect(styles).toContain("prefers-reduced-motion: reduce");
     expect(source).not.toContain("animation");

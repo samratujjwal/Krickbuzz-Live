@@ -15,6 +15,7 @@ function read(rel) {
 }
 
 const cardSource = read("client/src/components/InningsSummaryCard.jsx");
+const i18nSource = read("client/src/i18n.js");
 const appSource = read("client/src/App.jsx");
 const styles = read("client/src/styles.css");
 
@@ -163,8 +164,10 @@ describe("A4 summary card render", () => {
 
   it("wires the summary endpoint, empty state and error state", () => {
     expect(cardSource).toContain("fetch(`/api/matches/${matchId}/summary`)");
-    expect(cardSource).toContain("The innings summary is being prepared.");
-    expect(cardSource).toContain("Innings summary could not load. Retrying shortly.");
+    expect(i18nSource).toContain("The innings summary is being prepared.");
+    expect(cardSource).toContain('t(lang, "summary.preparing")');
+    expect(i18nSource).toContain("Innings summary could not load. Retrying shortly.");
+    expect(cardSource).toContain('"summary.error"');
     expect(cardSource).toContain('role="alert"');
     expect(cardSource).toMatch(/setInterval\(load, 15000\)/);
     expect(cardSource).toMatch(/clearInterval\(timer\)/);

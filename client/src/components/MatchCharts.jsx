@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { inningsLabel as inningsText, messageText, t } from "../i18n.js";
 
 export const CHART_REFRESH_MS = 4000;
 
@@ -219,24 +220,29 @@ export function layoutWormLabels(labels, bounds = {}) {
   return placed;
 }
 
-function inningsLabel(innings) {
-  return asObject(innings).innings === 1 ? "1st innings" : "2nd innings";
+function inningsLabel(innings, lang = "en") {
+  return inningsText(lang, asObject(innings).innings);
 }
 
 function inningsHasBalls(innings) {
   return Boolean(innings && Array.isArray(innings.manhattan) && innings.manhattan.length > 0);
 }
 
-export function chartSummary(stats) {
+export function chartSummary(stats, lang = "en") {
   const source = asObject(stats);
   const list = normalizeInningsList(source.innings);
   const parts = list
     .filter(inningsHasBalls)
     .map((entry) => {
-      const base = `${entry.battingTeam.code} ${entry.total.runs}/${entry.total.wickets} after ${entry.total.overs} overs`;
-      return entry.target ? `${base}, chasing ${entry.target}` : base;
+      const base = t(lang, "charts.summaryEntry", {
+        code: entry.battingTeam.code,
+        runs: entry.total.runs,
+        wickets: entry.total.wickets,
+        overs: entry.total.overs
+      });
+      return entry.target ? base + t(lang, "charts.chasing", { target: entry.target }) : base;
     });
-  return parts.length ? parts.join(". ") + "." : "No overs bowled yet.";
+  return parts.length ? parts.join(". ") + "." : t(lang, "charts.noOvers");
 }
 
 function tickY(tick, maxRuns, plot) {
@@ -254,7 +260,7 @@ function xLabelOvers(maxOver) {
   return labels;
 }
 
-function ManhattanChart({ innings: rawInnings }) {
+function ManhattanChart({ innings: rawInnings, lang = "en" }) {
   const innings = normalizeInnings(rawInnings);
   const { bars, maxRuns, ticks, plot, baselineY } = manhattanBars(innings.manhattan);
   const labelEvery = bars.length > 10 ? 2 : 1;
@@ -263,7 +269,14 @@ function ManhattanChart({ innings: rawInnings }) {
       className="chart-svg"
       viewBox={`0 0 ${MANHATTAN_BOX.width} ${MANHATTAN_BOX.height}`}
       role="img"
-      aria-label={`Manhattan chart, ${innings.battingTeam.name} ${inningsLabel(innings)}: runs per over ${bars.map((bar) => `over ${bar.over}, ${bar.runs} runs${bar.wickets ? `, ${bar.wickets} wicket${bar.wickets > 1 ? "s" : ""}` : ""}`).join("; ")}.`}
+      aria-label={t(lang, "charts.manhattanAria", {
+        team: innings.battingTeam.name,
+        innings: inningsLabel(innings, lang),
+        detail: bars.map((bar) =>
+          t(lang, "charts.overDetail", { over: bar.over, runs: bar.runs }) +
+          (bar.wickets ? t(lang, bar.wickets > 1 ? "charts.overWickets" : "charts.overWicketOne", { count: bar.wickets }) : "")
+        ).join("; ")
+      })}
     >
       {ticks.map((tick) => (
         <g key={tick}>
@@ -291,12 +304,12 @@ function ManhattanChart({ innings: rawInnings }) {
         </g>
       ))}
       <line className="chart-baseline" x1={plot.left} x2={plot.right} y1={baselineY} y2={baselineY} />
-      <text className="chart-axis chart-axis-title" x={plot.right} y={MANHATTAN_BOX.height - 4} textAnchor="end">Over</text>
+      <text className="chart-axis chart-axis-title" x={plot.right} y={MANHATTAN_BOX.height - 4} textAnchor="end">{t(lang, "charts.axisOver")}</text>
     </svg>
   );
 }
 
-function WormChart({ inningsList: rawInningsList }) {
+function WormChart({ inningsList: rawInningsList, lang = "en" }) {
   const inningsList = normalizeInningsList(rawInningsList);
   const { maxOver, maxRuns } = wormScale(inningsList);
   const ticks = axisTicks(maxRuns);
@@ -337,7 +350,7 @@ function WormChart({ inningsList: rawInningsList }) {
       className="chart-svg"
       viewBox={`0 0 ${WORM_BOX.width} ${WORM_BOX.height}`}
       role="img"
-      aria-label={`Worm chart, cumulative runs by over. ${chartSummary({ innings: inningsList })}${target ? ` Target ${target}.` : ""}`}
+      aria-label={t(lang, "charts.wormAria", { summary: chartSummary({ innings: inningsList }, lang) }) + (target ? t(lang, "charts.wormTarget", { target }) : "")}
     >
       {ticks.map((tick) => (
         <g key={tick}>
@@ -384,7 +397,7 @@ function WormChart({ inningsList: rawInningsList }) {
         </text>
       ))}
       <line className="chart-baseline" x1={plot.left} x2={plot.right} y1={plot.bottom} y2={plot.bottom} />
-      <text className="chart-axis chart-axis-title" x={plot.right} y={WORM_BOX.height - 4} textAnchor="end">Over</text>
+      <text className="chart-axis chart-axis-title" x={plot.right} y={WORM_BOX.height - 4} textAnchor="end">{t(lang, "charts.axisOver")}</text>
     </svg>
   );
 }
@@ -394,30 +407,30 @@ function tableCell(entry, field) {
   return source[field] === undefined || source[field] === null ? "-" : safeCount(source[field]);
 }
 
-function ChartsDataTable({ inningsList: rawInningsList }) {
+function ChartsDataTable({ inningsList: rawInningsList, lang = "en" }) {
   const inningsList = normalizeInningsList(rawInningsList);
   const maxOver = Math.max(0, ...inningsList.map((entry) => entry.manhattan.length));
   const rows = Array.from({ length: maxOver }, (_, index) => index + 1);
   return (
     <div className="sr-only">
     <table className="sr-only">
-      <caption>Runs and wickets per over, both innings</caption>
+      <caption>{t(lang, "charts.tableCaption")}</caption>
       <thead>
         <tr>
-          <th scope="col">Over</th>
+          <th scope="col">{t(lang, "charts.colOver")}</th>
           {inningsList.map((entry) => (
             <th key={entry.innings} scope="col">
-              {entry.battingTeam.code} runs in over
+              {t(lang, "charts.colRuns", { code: entry.battingTeam.code })}
             </th>
           ))}
           {inningsList.map((entry) => (
             <th key={`w-${entry.innings}`} scope="col">
-              {entry.battingTeam.code} wickets in over
+              {t(lang, "charts.colWickets", { code: entry.battingTeam.code })}
             </th>
           ))}
           {inningsList.map((entry) => (
             <th key={`c-${entry.innings}`} scope="col">
-              {entry.battingTeam.code} cumulative runs
+              {t(lang, "charts.colCumulative", { code: entry.battingTeam.code })}
             </th>
           ))}
         </tr>
@@ -443,17 +456,17 @@ function ChartsDataTable({ inningsList: rawInningsList }) {
   );
 }
 
-export function ChartsCard({ stats, selectedInnings, onSelectInnings, loading, error, onRetry }) {
+export function ChartsCard({ stats, selectedInnings, onSelectInnings, loading, error, onRetry, lang = "en" }) {
   const inningsList = normalizeInningsList(asObject(stats).innings);
   const active = inningsList.find((entry) => entry.innings === selectedInnings) || inningsList[0] || null;
   const anyBalls = inningsList.some(inningsHasBalls);
   const target = inningsList.find((entry) => entry.target)?.target || null;
   return (
-    <section className="card charts-card" aria-label="Match charts">
+    <section className="card charts-card" aria-label={t(lang, "charts.aria")}>
       <div className="charts-head">
-        <h2>Stats</h2>
+        <h2>{t(lang, "charts.title")}</h2>
         {inningsList.length > 0 && (
-          <div className="charts-switch" role="group" aria-label="Choose innings for Manhattan chart">
+          <div className="charts-switch" role="group" aria-label={t(lang, "charts.chooseInnings")}>
             {inningsList.map((entry) => (
               <button
                 key={entry.innings}
@@ -462,7 +475,7 @@ export function ChartsCard({ stats, selectedInnings, onSelectInnings, loading, e
                 aria-pressed={Boolean(active && entry.innings === active.innings)}
                 onClick={() => onSelectInnings(entry.innings)}
               >
-                <span className="charts-switch-label">{inningsLabel(entry)}</span>
+                <span className="charts-switch-label">{inningsLabel(entry, lang)}</span>
                 <span className="charts-switch-score">
                   {entry.battingTeam.code} {entry.total.runs}/{entry.total.wickets}
                 </span>
@@ -472,37 +485,37 @@ export function ChartsCard({ stats, selectedInnings, onSelectInnings, loading, e
         )}
       </div>
       {loading && !stats && (
-        <p className="muted charts-note" aria-busy="true">Loading charts...</p>
+        <p className="muted charts-note" aria-busy="true">{t(lang, "charts.loading")}</p>
       )}
       {error && !stats && (
         <div className="charts-error" role="alert">
-          <p>{error}</p>
+          <p>{messageText(lang, error)}</p>
           {onRetry && (
             <button type="button" className="charts-retry-btn" onClick={onRetry}>
-              Retry
+              {t(lang, "common.retry")}
             </button>
           )}
         </div>
       )}
       {stats && !anyBalls && (
-        <p className="muted charts-note">No overs bowled yet. Charts appear after the first ball.</p>
+        <p className="muted charts-note">{t(lang, "charts.empty")}</p>
       )}
       {stats && anyBalls && active && (
         <>
-          <p className="charts-summary">{chartSummary(stats)}</p>
+          <p className="charts-summary">{chartSummary(stats, lang)}</p>
           <h3 className="charts-subtitle">
-            Manhattan · {active.battingTeam.name} ({inningsLabel(active)})
+            {t(lang, "charts.manhattanTitle", { team: active.battingTeam.name, innings: inningsLabel(active, lang) })}
           </h3>
           {inningsHasBalls(active) ? (
-            <ManhattanChart innings={active} />
+            <ManhattanChart innings={active} lang={lang} />
           ) : (
             <p className="muted charts-note">
-              {active.innings === 2
-                ? "Second innings has not started yet."
-                : "Innings has not started yet."}
+              {t(lang, active.innings === 2
+                ? "scorecard.secondNotStarted"
+                : "scorecard.notStarted")}
             </p>
           )}
-          <h3 className="charts-subtitle">Worm · cumulative runs</h3>
+          <h3 className="charts-subtitle">{t(lang, "charts.wormTitle")}</h3>
           <p className="charts-legend">
             {inningsList.filter(inningsHasBalls).map((entry) => (
               <span key={entry.innings} className="charts-legend-item">
@@ -513,19 +526,19 @@ export function ChartsCard({ stats, selectedInnings, onSelectInnings, loading, e
             {target && (
               <span className="charts-legend-item">
                 <span className="charts-swatch charts-swatch-target" aria-hidden="true" />
-                Target {target}
+                {t(lang, "charts.targetLegend", { target })}
               </span>
             )}
             <span className="charts-legend-item">
               <span className="charts-swatch charts-swatch-wicket" aria-hidden="true" />
-              Wicket
+              {t(lang, "charts.wicketLegend")}
             </span>
           </p>
-          <WormChart inningsList={inningsList} />
-          <ChartsDataTable inningsList={inningsList} />
+          <WormChart inningsList={inningsList} lang={lang} />
+          <ChartsDataTable inningsList={inningsList} lang={lang} />
           {error && (
             <p className="charts-stale" role="alert">
-              {error}
+              {messageText(lang, error)}
             </p>
           )}
         </>
@@ -534,7 +547,7 @@ export function ChartsCard({ stats, selectedInnings, onSelectInnings, loading, e
   );
 }
 
-export default function MatchCharts({ matchId, match, balls }) {
+export default function MatchCharts({ matchId, match, balls, lang = "en" }) {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState("");
   const [selectedInnings, setSelectedInnings] = useState(match ? match.innings : 1);
@@ -557,7 +570,7 @@ export default function MatchCharts({ matchId, match, balls }) {
         setSelectedInnings(data.currentInnings);
       }
     } catch {
-      setError("Charts could not load. They will retry as balls arrive.");
+      setError({ key: "charts.error" });
     }
   }, [matchId]);
 
@@ -602,6 +615,7 @@ export default function MatchCharts({ matchId, match, balls }) {
       loading={!stats && !error}
       error={error}
       onRetry={load}
+      lang={lang}
     />
   );
 }

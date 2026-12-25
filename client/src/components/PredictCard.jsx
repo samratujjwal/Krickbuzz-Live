@@ -1,3 +1,5 @@
+import { messageText, t } from "../i18n.js";
+
 const BUCKETS = ["0-5", "6-10", "11+"];
 
 export function predictionTarget(match) {
@@ -20,12 +22,12 @@ export function captainLockedForMatch(match) {
   return match.status === "completed" || match.innings !== 1 || over >= 5;
 }
 
-export function CaptainBadge({ captain }) {
+export function CaptainBadge({ captain, lang = "en" }) {
   if (!captain || !captain.player) return null;
   const scored = captain.status === "scored" && captain.bonusPoints !== null &&
     captain.bonusPoints !== undefined;
   return (
-    <span className="captain-badge" aria-label={`Captain ${captain.player}${captain.teamCode ? `, ${captain.teamCode}` : ""}${scored ? `, bonus ${captain.bonusPoints} points` : ""}`}>
+    <span className="captain-badge" aria-label={t(lang, "captain.badgeAria", { player: captain.player }) + (captain.teamCode ? t(lang, "captain.badgeTeam", { code: captain.teamCode }) : "") + (scored ? t(lang, "captain.badgeBonus", { points: captain.bonusPoints }) : "")}>
       <span className="captain-badge-mark" aria-hidden="true">C</span>
       <span className="captain-badge-name">{captain.player}</span>
       {captain.teamCode && <span className="captain-badge-team">{captain.teamCode}</span>}
@@ -34,7 +36,7 @@ export function CaptainBadge({ captain }) {
   );
 }
 
-function CaptainPicker({ match, user, captainState, onPickCaptain, onRetryCaptain, captainBusy, captainMessage }) {
+function CaptainPicker({ match, user, captainState, onPickCaptain, onRetryCaptain, captainBusy, captainMessage, lang = "en" }) {
   const captain = captainState?.captain || null;
   const squads = Array.isArray(captainState?.squads) ? captainState.squads : [];
   const loading = Boolean(captainState?.loading);
@@ -44,38 +46,36 @@ function CaptainPicker({ match, user, captainState, onPickCaptain, onRetryCaptai
   const scored = captain?.status === "scored";
 
   return (
-    <div className="captain-picker" aria-label="Pick your captain">
+    <div className="captain-picker" aria-label={t(lang, "captain.aria")}>
       <div className="captain-head">
-        <h3>Your captain</h3>
-        <CaptainBadge captain={captain} />
+        <h3>{t(lang, "captain.title")}</h3>
+        <CaptainBadge captain={captain} lang={lang} />
       </div>
       <p className="captain-sub">
-        Pick one captain from either squad. You can change your pick until over 5 of
-        innings 1 starts. At match end your captain earns bonus points: runs scored
-        plus 20 for every wicket taken.
+        {t(lang, "captain.sub")}
       </p>
       {loading && (
-        <p className="captain-status" aria-busy="true">Loading squads...</p>
+        <p className="captain-status" aria-busy="true">{t(lang, "captain.loadingSquads")}</p>
       )}
       {!loading && error && (
         <div className="captain-error-row">
-          <p className="captain-status captain-error" role="alert">{error}</p>
+          <p className="captain-status captain-error" role="alert">{messageText(lang, error)}</p>
           {onRetryCaptain && (
             <button type="button" className="captain-retry-btn" onClick={onRetryCaptain}>
-              Retry
+              {t(lang, "common.retry")}
             </button>
           )}
         </div>
       )}
       {!loading && !error && squads.length === 0 && (
-        <p className="captain-status">Squads are not available yet.</p>
+        <p className="captain-status">{t(lang, "captain.noSquads")}</p>
       )}
       {!loading && squads.map((squad) => (
         <div key={squad.code} className="captain-squad">
           <p className="captain-squad-name">
             <span className="captain-squad-code">{squad.code}</span> {squad.name}
           </p>
-          <div className="captain-player-grid" role="group" aria-label={`${squad.name} squad`}>
+          <div className="captain-player-grid" role="group" aria-label={t(lang, "captain.squadAria", { name: squad.name })}>
             {(squad.players || []).map((player) => {
               const selected = captain?.player === player;
               return (
@@ -84,7 +84,7 @@ function CaptainPicker({ match, user, captainState, onPickCaptain, onRetryCaptai
                   type="button"
                   className={`captain-player-btn${selected ? " selected" : ""}`}
                   aria-pressed={selected}
-                  aria-label={`${selected ? "Captain" : "Pick"} ${player} (${squad.code}) as captain`}
+                  aria-label={t(lang, selected ? "captain.selectedAria" : "captain.pickAria", { player, code: squad.code })}
                   disabled={locked || captainBusy}
                   onClick={() => onPickCaptain && onPickCaptain(player)}
                 >
@@ -98,34 +98,33 @@ function CaptainPicker({ match, user, captainState, onPickCaptain, onRetryCaptai
       ))}
       {scored ? (
         <p className="captain-status captain-scored">
-          Captain bonus: <strong>+{captain.bonusPoints} pts</strong>
-          {" "}({captain.captainRuns} runs, {captain.captainWickets} wickets).
+          {t(lang, "captain.bonusPrefix")} <strong>{t(lang, "common.plusPts", { points: captain.bonusPoints })}</strong>
+          {" "}{t(lang, "captain.bonusDetail", { runs: captain.captainRuns, wickets: captain.captainWickets })}
         </p>
       ) : locked ? (
         <p className="captain-status">
           {captain
-            ? `Captain locked: ${captain.player}. Picks locked when over 5 of innings 1 started.`
-            : "Captain picks are locked for this match. They locked when over 5 of innings 1 started."}
+            ? t(lang, "captain.lockedWith", { player: captain.player })
+            : t(lang, "captain.lockedNone")}
         </p>
       ) : captain ? (
         <p className="captain-status">
-          Captain: <strong>{captain.player}</strong>. You can change this pick until
-          over 5 of innings 1 starts.
+          {t(lang, "captain.currentPrefix")} <strong>{captain.player}</strong>{t(lang, "captain.currentSuffix")}
         </p>
       ) : (
         <p className="captain-status">
           {user
-            ? "No captain picked yet for this match."
-            : "Sign in to pick your captain for this match."}
+            ? t(lang, "captain.noneUser")
+            : t(lang, "captain.noneGuest")}
         </p>
       )}
-      {captainBusy && <p className="captain-status" aria-busy="true">Saving your captain...</p>}
-      {captainMessage && <p className="captain-status captain-message">{captainMessage}</p>}
+      {captainBusy && <p className="captain-status" aria-busy="true">{t(lang, "captain.saving")}</p>}
+      {captainMessage && <p className="captain-status captain-message">{messageText(lang, captainMessage)}</p>}
     </div>
   );
 }
 
-export default function PredictCard({ match, user, token, leaderboard, myPrediction, onPredict, currentOverRuns = 0, busy = false, message = "", captainState = null, onPickCaptain = null, onRetryCaptain = null, captainBusy = false, captainMessage = "" }) {
+export default function PredictCard({ match, user, token, leaderboard, myPrediction, onPredict, currentOverRuns = 0, busy = false, message = "", captainState = null, onPickCaptain = null, onRetryCaptain = null, captainBusy = false, captainMessage = "", lang = "en" }) {
   const target = predictionTarget(match);
   const next = myPrediction?.next || null;
   const active = myPrediction?.active || null;
@@ -138,17 +137,17 @@ export default function PredictCard({ match, user, token, leaderboard, myPredict
   const targetValid = target.over <= 20 && match.status !== "completed";
 
   return (
-    <section className="card predict-card" aria-label="Predict the next over">
+    <section className="card predict-card" aria-label={t(lang, "predict.aria")}>
       <div className="predict-head">
-        <h2>{targetValid ? `Predict over ${target.over}` : "Predictions closed"}</h2>
-        <span className="predict-points">{points} pts{rank ? ` · Rank ${rank}` : ""}</span>
+        <h2>{targetValid ? t(lang, "predict.title", { over: target.over }) : t(lang, "predict.closed")}</h2>
+        <span className="predict-points">{rank ? t(lang, "predict.pointsRank", { points, rank }) : t(lang, "points.pts", { points })}</span>
       </div>
       <p className="predict-sub">
         {targetValid
-          ? `How many runs in innings ${target.innings}, over ${target.over}? Locks at the first ball. Exact bucket 10 pts, adjacent 3 pts.`
-          : "The next prediction window opens with the next innings."}
+          ? t(lang, "predict.sub", { innings: target.innings, over: target.over })
+          : t(lang, "predict.subClosed")}
       </p>
-      <div className="bucket-row" role="group" aria-label="Run bucket">
+      <div className="bucket-row" role="group" aria-label={t(lang, "predict.bucketAria")}>
         {BUCKETS.map((bucket) => {
           const selected = next?.bucket === bucket;
           return (
@@ -161,30 +160,29 @@ export default function PredictCard({ match, user, token, leaderboard, myPredict
               onClick={() => onPredict(bucket)}
             >
               <span className="bucket-value">{bucket}</span>
-              <span className="bucket-label">runs</span>
+              <span className="bucket-label">{t(lang, "predict.runsLabel")}</span>
             </button>
           );
         })}
       </div>
       {next && (
         <p className="predict-status">
-          Locked in: <strong>{next.bucket} runs</strong> in over {next.over}. One prediction per over.
+          {t(lang, "predict.lockedPrefix")} <strong>{t(lang, "predict.lockedBucket", { bucket: next.bucket })}</strong> {t(lang, "predict.lockedSuffix", { over: next.over })}
         </p>
       )}
       {!user && targetValid && (
-        <p className="predict-status">Sign in to lock your prediction.</p>
+        <p className="predict-status">{t(lang, "predict.signIn")}</p>
       )}
-      {message && <p className="predict-status predict-message">{message}</p>}
+      {message && <p className="predict-status predict-message">{messageText(lang, message)}</p>}
       {active && (
         <div className="predict-live">
-          <span>Over {active.over} live: <strong>{currentOverRuns} runs</strong> so far</span>
-          <span>Your bucket <strong>{active.bucket}</strong> · tracking {bucketForRuns(currentOverRuns)}</span>
+          <span>{t(lang, "predict.liveOver", { over: active.over })} <strong>{t(lang, "predict.runsSoFar", { runs: currentOverRuns })}</strong> {t(lang, "predict.soFar")}</span>
+          <span>{t(lang, "predict.yourBucket")} <strong>{active.bucket}</strong> {t(lang, "predict.tracking", { bucket: bucketForRuns(currentOverRuns) })}</span>
         </div>
       )}
       {lastResult && (
         <p className="predict-last">
-          Last result: over {lastResult.over} scored {lastResult.runsScored ?? "—"} runs,
-          you picked {lastResult.bucket}, <strong>+{lastResult.points} pts</strong>
+          {t(lang, "predict.lastResult", { over: lastResult.over, runs: lastResult.runsScored ?? "—", bucket: lastResult.bucket })} <strong>{t(lang, "common.plusPts", { points: lastResult.points })}</strong>
         </p>
       )}
       <CaptainPicker
@@ -195,6 +193,7 @@ export default function PredictCard({ match, user, token, leaderboard, myPredict
         onRetryCaptain={onRetryCaptain}
         captainBusy={captainBusy}
         captainMessage={captainMessage}
+        lang={lang}
       />
     </section>
   );

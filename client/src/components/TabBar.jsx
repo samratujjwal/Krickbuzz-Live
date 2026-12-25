@@ -1,11 +1,12 @@
 import { useRef } from "react";
+import { t } from "../i18n.js";
 
 export const TABS = [
-  { id: "live", label: "Live" },
-  { id: "scorecard", label: "Scorecard" },
-  { id: "stats", label: "Stats" },
-  { id: "predict", label: "Predict" },
-  { id: "chat", label: "Chat" }
+  { id: "live" },
+  { id: "scorecard" },
+  { id: "stats" },
+  { id: "predict" },
+  { id: "chat" }
 ];
 
 export function isTabId(value) {
@@ -90,7 +91,7 @@ function TabIcon({ tabId }) {
   );
 }
 
-export default function TabBar({ activeTab, onSelect }) {
+export default function TabBar({ activeTab, onSelect, lang = "en" }) {
   const buttonRefs = useRef({});
   const tabbableTabId = isTabId(activeTab) ? activeTab : TABS[0].id;
 
@@ -104,7 +105,7 @@ export default function TabBar({ activeTab, onSelect }) {
   }
 
   return (
-    <div className="tab-bar" role="tablist" aria-label="Match centre">
+    <div className="tab-bar" role="tablist" aria-label={t(lang, "tabs.aria")}>
       {TABS.map((tab) => {
         const selected = tab.id === activeTab;
         return (
@@ -126,7 +127,7 @@ export default function TabBar({ activeTab, onSelect }) {
             <span className="tab-icon">
               <TabIcon tabId={tab.id} />
             </span>
-            <span className="tab-label">{tab.label}</span>
+            <span className="tab-label">{t(lang, `tab.${tab.id}`)}</span>
           </button>
         );
       })}

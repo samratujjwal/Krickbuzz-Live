@@ -6,6 +6,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import App from "../client/src/App.jsx";
 import InningsSummaryCard, { highlightText } from "../client/src/components/InningsSummaryCard.jsx";
+import { t } from "../client/src/i18n.js";
 
 globalThis.React = React;
 
@@ -53,11 +54,11 @@ describe("A5 EN/HI toggle render", () => {
     installLocalStorage({ "krikbuzz-lang": "hi" });
     const html = renderApp();
     expect(html.match(/aria-pressed=/g)).toHaveLength(2);
-    expect(html).toMatch(
-      /class="lang-btn" aria-pressed="false" aria-label="English commentary">EN</
+    expect(html).toContain(
+      `class="lang-btn" aria-pressed="false" aria-label="${t("hi", "lang.englishAria")}">EN<`
     );
-    expect(html).toMatch(
-      /class="lang-btn selected" aria-pressed="true" aria-label="Hindi commentary" lang="hi">हिंदी</
+    expect(html).toContain(
+      `class="lang-btn selected" aria-pressed="true" aria-label="${t("hi", "lang.hindiAria")}" lang="hi">हिंदी<`
     );
   });
 

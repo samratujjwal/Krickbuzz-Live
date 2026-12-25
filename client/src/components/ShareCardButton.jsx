@@ -5,6 +5,7 @@ import {
   createShareCardCanvas,
   ensureShareCardFonts
 } from "../share-card.js";
+import { messageText, t } from "../i18n.js";
 
 function ShareIcon() {
   return (
@@ -20,7 +21,7 @@ function ShareIcon() {
   );
 }
 
-export default function ShareCardButton({ matchId, match, balls = [], liveSummary = null }) {
+export default function ShareCardButton({ matchId, match, balls = [], liveSummary = null, lang = "en" }) {
   const [summary, setSummary] = useState(null);
   const [table, setTable] = useState([]);
   const [state, setState] = useState("idle");
@@ -81,25 +82,25 @@ export default function ShareCardButton({ matchId, match, balls = [], liveSummar
     const model = buildShareCardModel({ match, balls, summary: effectiveSummary, table });
     if (!model) {
       setState("error");
-      setMessage("Scorecard is not ready yet. Try again in a moment.");
+      setMessage({ key: "share.notReady" });
       return;
     }
     busyRef.current = true;
     setState("generating");
-    setMessage("Creating your scorecard image...");
+    setMessage({ key: "share.creatingMsg" });
     try {
       await ensureShareCardFonts();
       const canvas = createShareCardCanvas(model);
       const blob = await canvasToPngBlob(canvas);
       const file = new File([blob], model.fileName, { type: "image/png" });
-      const shareData = { files: [file], title: "Krikbuzz Live scorecard", text: model.shareText };
+      const shareData = { files: [file], title: t(lang, "share.title"), text: model.shareText };
       if (typeof navigator !== "undefined" &&
           typeof navigator.share === "function" &&
           typeof navigator.canShare === "function" &&
           navigator.canShare(shareData)) {
         await navigator.share(shareData);
         setState("shared");
-        setMessage("Scorecard shared.");
+        setMessage({ key: "share.shared" });
       } else {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
@@ -110,15 +111,15 @@ export default function ShareCardButton({ matchId, match, balls = [], liveSummar
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
         setState("downloaded");
-        setMessage("Scorecard downloaded as a PNG image.");
+        setMessage({ key: "share.downloaded" });
       }
     } catch (error) {
       if (error && error.name === "AbortError") {
         setState("idle");
-        setMessage("Share cancelled. The scorecard was not sent.");
+        setMessage({ key: "share.cancelled" });
       } else {
         setState("error");
-        setMessage("The scorecard could not be created. Try again.");
+        setMessage({ key: "share.fail" });
       }
     } finally {
       busyRef.current = false;
@@ -133,17 +134,17 @@ export default function ShareCardButton({ matchId, match, balls = [], liveSummar
         className="share-card-btn"
         onClick={handleShare}
         disabled={busy || !match}
-        aria-label="Share scorecard image"
+        aria-label={t(lang, "share.aria")}
       >
         <ShareIcon />
-        <span>{busy ? "Creating scorecard..." : "Share scorecard"}</span>
+        <span>{t(lang, busy ? "share.creating" : "share.button")}</span>
       </button>
       <p
         className={`share-card-status${state === "error" ? " share-card-error" : ""}`}
         role={state === "error" ? "alert" : "status"}
         aria-live="polite"
       >
-        {message}
+        {messageText(lang, message)}
       </p>
     </div>
   );

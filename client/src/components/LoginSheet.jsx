@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
+import { messageText, t } from "../i18n.js";
 
 const styles = {
   overlay: {
     position: "fixed",
     inset: 0,
-    background: "rgba(14, 36, 26, 0.55)",
+    background: "var(--overlay)",
     display: "flex",
     alignItems: "flex-end",
     justifyContent: "center",
@@ -31,12 +32,12 @@ const styles = {
     fontSize: 16,
     background: "var(--card)",
     color: "var(--text)",
-    outlineColor: "var(--pitch)"
+    outlineColor: "var(--focus)"
   },
   error: {
-    background: "#fdf0ef",
-    border: "1px solid #f5c8c4",
-    color: "#962820",
+    background: "var(--danger-bg)",
+    border: "1px solid var(--danger-line)",
+    color: "var(--danger-text)",
     borderRadius: 8,
     padding: "10px 14px",
     fontSize: 15,
@@ -48,7 +49,7 @@ const styles = {
     border: 0,
     borderRadius: 8,
     background: "var(--pitch)",
-    color: "#fff",
+    color: "var(--on-ink)",
     font: "inherit",
     fontSize: 17,
     fontWeight: 700,
@@ -59,7 +60,7 @@ const styles = {
     marginTop: 12,
     border: 0,
     background: "none",
-    color: "var(--pitch-dark)",
+    color: "var(--pitch-text)",
     font: "inherit",
     fontSize: 16,
     fontWeight: 600,
@@ -79,7 +80,7 @@ const styles = {
   }
 };
 
-export default function LoginSheet({ open, onClose, onLogin }) {
+export default function LoginSheet({ open, onClose, onLogin, lang = "en" }) {
   const [mode, setMode] = useState("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -118,13 +119,13 @@ export default function LoginSheet({ open, onClose, onLogin }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.token || !data.user) {
-        setError(data.error?.message || "Something went wrong. Try again.");
+        setError(data.error?.message || { key: "login.fail" });
         return;
       }
       onLogin?.(data.user, data.token);
       onClose?.();
     } catch {
-      setError("Could not reach the server. Check your connection and try again.");
+      setError({ key: "login.connFail" });
     } finally {
       setBusy(false);
     }
@@ -141,23 +142,21 @@ export default function LoginSheet({ open, onClose, onLogin }) {
         style={styles.sheet}
         role="dialog"
         aria-modal="true"
-        aria-label={mode === "login" ? "Sign in" : "Create account"}
+        aria-label={t(lang, mode === "login" ? "auth.signIn" : "login.createAccount")}
         onClick={(event) => event.stopPropagation()}
       >
-        <button type="button" style={styles.close} onClick={onClose} aria-label="Close">
-          Close
+        <button type="button" style={styles.close} onClick={onClose} aria-label={t(lang, "common.close")}>
+          {t(lang, "common.close")}
         </button>
-        <h2 style={styles.title}>{mode === "login" ? "Sign in" : "Create account"}</h2>
+        <h2 style={styles.title}>{t(lang, mode === "login" ? "auth.signIn" : "login.createAccount")}</h2>
         <p style={styles.subtitle}>
-          {mode === "login"
-            ? "Predict overs, chat with fans, and ask the match."
-            : "One account for predictions, chat, and the leaderboard."}
+          {t(lang, mode === "login" ? "login.subLogin" : "login.subSignup")}
         </p>
         <form onSubmit={submit}>
           {mode === "signup" && (
             <div style={styles.field}>
               <label style={styles.label} htmlFor="login-name">
-                Name
+                {t(lang, "login.name")}
               </label>
               <input
                 id="login-name"
@@ -173,7 +172,7 @@ export default function LoginSheet({ open, onClose, onLogin }) {
           )}
           <div style={styles.field}>
             <label style={styles.label} htmlFor="login-email">
-              Email
+              {t(lang, "login.email")}
             </label>
             <input
               id="login-email"
@@ -188,7 +187,7 @@ export default function LoginSheet({ open, onClose, onLogin }) {
           </div>
           <div style={styles.field}>
             <label style={styles.label} htmlFor="login-password">
-              Password
+              {t(lang, "login.password")}
             </label>
             <input
               id="login-password"
@@ -203,7 +202,7 @@ export default function LoginSheet({ open, onClose, onLogin }) {
           </div>
           {error && (
             <div style={styles.error} role="alert">
-              {error}
+              {messageText(lang, error)}
             </div>
           )}
           <button
@@ -211,11 +210,11 @@ export default function LoginSheet({ open, onClose, onLogin }) {
             style={{ ...styles.submit, opacity: busy ? 0.6 : 1 }}
             disabled={busy}
           >
-            {busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}
+            {busy ? t(lang, "login.wait") : t(lang, mode === "login" ? "auth.signIn" : "login.createAccount")}
           </button>
         </form>
         <button type="button" style={styles.toggle} onClick={switchMode}>
-          {mode === "login" ? "New here? Create an account" : "Already have an account? Sign in"}
+          {t(lang, mode === "login" ? "login.toSignup" : "login.toLogin")}
         </button>
       </div>
     </div>

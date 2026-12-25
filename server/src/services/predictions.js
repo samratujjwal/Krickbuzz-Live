@@ -12,7 +12,10 @@ export function bucketForRuns(runs) {
 export function pointsFor(bucket, runs) {
   const actual = bucketForRuns(runs);
   if (bucket === actual) return 10;
-  if (Math.abs(BUCKETS.indexOf(bucket) - BUCKETS.indexOf(actual)) === 1) return 3;
+  const bucketIndex = BUCKETS.indexOf(bucket);
+  const actualIndex = BUCKETS.indexOf(actual);
+  if (bucketIndex === -1 || actualIndex === -1) return 0;
+  if (Math.abs(bucketIndex - actualIndex) === 1) return 3;
   return 0;
 }
 

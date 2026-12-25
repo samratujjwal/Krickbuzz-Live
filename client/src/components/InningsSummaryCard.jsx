@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { inningsLabel as inningsText, messageText, t } from "../i18n.js";
 
 export function mergeSummaryList(apiSummaries, liveSummary, match) {
   const byKey = new Map();
@@ -20,12 +21,14 @@ export function mergeSummaryList(apiSummaries, liveSummary, match) {
   );
 }
 
-function inningsLabel(innings) {
-  return innings === 1 ? "1st innings" : "2nd innings";
-}
-
-function scoreText(summary) {
-  return `${summary.teamCode} ${summary.score.runs}/${summary.score.wickets} (${summary.score.overs} ov)`;
+function scoreText(summary, lang) {
+  return t(lang, "summary.earlierLine", {
+    innings: inningsText(lang, summary.innings),
+    code: summary.teamCode,
+    runs: summary.score.runs,
+    wickets: summary.score.wickets,
+    overs: summary.score.overs
+  });
 }
 
 export function highlightText(summary, highlight, lang) {
@@ -55,7 +58,7 @@ export default function InningsSummaryCard({ matchId, match, liveSummary = null,
         setData(next);
         setError("");
       } catch {
-        if (alive) setError("Innings summary could not load. Retrying shortly.");
+        if (alive) setError({ key: "summary.error" });
       }
     }
     load();
@@ -78,23 +81,23 @@ export default function InningsSummaryCard({ matchId, match, liveSummary = null,
   if (!latest && !atBreak) return null;
 
   return (
-    <section className="card summary-card" aria-label="Innings summary">
+    <section className="card summary-card" aria-label={t(lang, "summary.title")}>
       <div className="summary-head">
-        <h2>Innings summary</h2>
+        <h2>{t(lang, "summary.title")}</h2>
         {latest && (
           <span className="summary-source">
-            {latest.source === "llm" ? "AI summary" : "Template summary"}
+            {t(lang, latest.source === "llm" ? "summary.ai" : "summary.template")}
           </span>
         )}
       </div>
       {!latest && data === null && !error && (
-        <p className="muted summary-note" aria-busy="true">Loading innings summary...</p>
+        <p className="muted summary-note" aria-busy="true">{t(lang, "summary.loading")}</p>
       )}
       {!latest && error && (
-        <p className="summary-error" role="alert">{error}</p>
+        <p className="summary-error" role="alert">{messageText(lang, error)}</p>
       )}
       {!latest && data !== null && !error && (
-        <p className="muted summary-note">The innings summary is being prepared.</p>
+        <p className="muted summary-note">{t(lang, "summary.preparing")}</p>
       )}
       <div aria-live="polite" aria-atomic="true">
         {latest && (
@@ -105,7 +108,7 @@ export default function InningsSummaryCard({ matchId, match, liveSummary = null,
                 {latest.score.runs}/{latest.score.wickets}
               </span>
               <span className="summary-overs">
-                {latest.score.overs} ov · {inningsLabel(latest.innings)}
+                {t(lang, "summary.oversLine", { overs: latest.score.overs, innings: inningsText(lang, latest.innings) })}
               </span>
             </p>
             <ol className="summary-highlights" lang={lang === "hi" ? "hi" : "en"}>
@@ -116,32 +119,45 @@ export default function InningsSummaryCard({ matchId, match, liveSummary = null,
             <div className="summary-lines">
               {latest.topScorer && (
                 <p>
-                  <span className="summary-line-label">Top scorer</span>
+                  <span className="summary-line-label">{t(lang, "summary.topScorer")}</span>
                   <span>
-                    {latest.topScorer.name} {latest.topScorer.runs} off {latest.topScorer.balls}
-                    {" "}({latest.topScorer.fours} {latest.topScorer.fours === 1 ? "four" : "fours"},
-                    {" "}{latest.topScorer.sixes} {latest.topScorer.sixes === 1 ? "six" : "sixes"})
+                    {t(lang, "summary.topScorerLine", {
+                      name: latest.topScorer.name,
+                      runs: latest.topScorer.runs,
+                      balls: latest.topScorer.balls,
+                      fours: latest.topScorer.fours,
+                      foursLabel: t(lang, latest.topScorer.fours === 1 ? "unit.four" : "unit.fours"),
+                      sixes: latest.topScorer.sixes,
+                      sixesLabel: t(lang, latest.topScorer.sixes === 1 ? "unit.six" : "unit.sixes")
+                    })}
                   </span>
                 </p>
               )}
               {latest.bestBowler && (
                 <p>
-                  <span className="summary-line-label">Best bowler</span>
+                  <span className="summary-line-label">{t(lang, "summary.bestBowler")}</span>
                   <span>
-                    {latest.bestBowler.name} {latest.bestBowler.wickets}/{latest.bestBowler.runsConceded}
-                    {" "}in {latest.bestBowler.overs} overs
+                    {t(lang, "summary.bestBowlerLine", {
+                      name: latest.bestBowler.name,
+                      wickets: latest.bestBowler.wickets,
+                      runs: latest.bestBowler.runsConceded,
+                      overs: latest.bestBowler.overs
+                    })}
                   </span>
                 </p>
               )}
               {latest.turningPointOver && (
                 <p>
-                  <span className="summary-line-label">Turning point</span>
+                  <span className="summary-line-label">{t(lang, "summary.turningPoint")}</span>
                   <span>
-                    Over {latest.turningPointOver.over}: {latest.turningPointOver.runs}
-                    {" "}{latest.turningPointOver.runs === 1 ? "run" : "runs"},
-                    {" "}{latest.turningPointOver.wickets}
-                    {" "}{latest.turningPointOver.wickets === 1 ? "wicket" : "wickets"}
-                    {latest.turningPointOver.bowler ? `, ${latest.turningPointOver.bowler} bowling` : ""}
+                    {t(lang, "summary.turningLine", {
+                      over: latest.turningPointOver.over,
+                      runs: latest.turningPointOver.runs,
+                      runsLabel: t(lang, latest.turningPointOver.runs === 1 ? "unit.run" : "unit.runs"),
+                      wickets: latest.turningPointOver.wickets,
+                      wicketsLabel: t(lang, latest.turningPointOver.wickets === 1 ? "unit.wicket" : "unit.wickets")
+                    })}
+                    {latest.turningPointOver.bowler ? t(lang, "summary.turningBowler", { bowler: latest.turningPointOver.bowler }) : ""}
                   </span>
                 </p>
               )}
@@ -150,7 +166,7 @@ export default function InningsSummaryCard({ matchId, match, liveSummary = null,
               <p className="summary-earlier">
                 {earlier.map((summary) => (
                   <span key={`${summary.matchNumber}:${summary.innings}`}>
-                    {inningsLabel(summary.innings)}: {scoreText(summary)}
+                    {scoreText(summary, lang)}
                   </span>
                 ))}
               </p>
@@ -159,7 +175,7 @@ export default function InningsSummaryCard({ matchId, match, liveSummary = null,
         )}
       </div>
       {latest && error && (
-        <p className="summary-error" role="alert">{error}</p>
+        <p className="summary-error" role="alert">{messageText(lang, error)}</p>
       )}
     </section>
   );

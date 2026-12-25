@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
+import { messageText, t } from "../i18n.js";
 
 function formatRate(value) {
   return value === null || value === undefined ? "—" : Number(value).toFixed(2);
 }
 
-function PlayerRows({ entries, valueText, detailText, onSelectPlayer }) {
+function PlayerRows({ entries, valueText, detailText, onSelectPlayer, lang = "en" }) {
   return (
     <ol className="top-player-list">
       {entries.map((entry, index) => (
@@ -13,7 +14,7 @@ function PlayerRows({ entries, valueText, detailText, onSelectPlayer }) {
             type="button"
             className="top-player-row"
             onClick={() => onSelectPlayer?.(entry.name)}
-            aria-label={`View ${entry.name} profile`}
+            aria-label={t(lang, "player.viewAria", { name: entry.name })}
           >
             <span className="top-player-rank">{index + 1}</span>
             <span className="top-player-name">
@@ -31,7 +32,7 @@ function PlayerRows({ entries, valueText, detailText, onSelectPlayer }) {
   );
 }
 
-export default function TopPlayersCard({ onSelectPlayer, initialData = null }) {
+export default function TopPlayersCard({ onSelectPlayer, initialData = null, lang = "en" }) {
   const [data, setData] = useState(initialData);
   const [error, setError] = useState("");
 
@@ -47,7 +48,7 @@ export default function TopPlayersCard({ onSelectPlayer, initialData = null }) {
         setData(next);
         setError("");
       } catch {
-        if (alive) setError("Top players could not load. Retrying shortly.");
+        if (alive) setError({ key: "top.error" });
       }
     }
     load();
@@ -63,46 +64,48 @@ export default function TopPlayersCard({ onSelectPlayer, initialData = null }) {
   const empty = data !== null && topScorers.length === 0 && topWicketTakers.length === 0;
 
   return (
-    <section className="card top-players-card" aria-label="Top players">
-      <h2>Top players</h2>
+    <section className="card top-players-card" aria-label={t(lang, "top.title")}>
+      <h2>{t(lang, "top.title")}</h2>
       {data === null && !error && (
-        <p className="muted top-players-note" aria-busy="true">Loading top players...</p>
+        <p className="muted top-players-note" aria-busy="true">{t(lang, "top.loading")}</p>
       )}
       {error && data === null && (
-        <p className="top-players-error" role="alert">{error}</p>
+        <p className="top-players-error" role="alert">{messageText(lang, error)}</p>
       )}
       {empty && (
         <p className="muted top-players-note">
-          No player stats yet. The lists update live as play unfolds.
+          {t(lang, "top.empty")}
         </p>
       )}
       {data !== null && !empty && (
         <>
-          <h3 className="top-players-subtitle">Top scorers</h3>
+          <h3 className="top-players-subtitle">{t(lang, "top.scorers")}</h3>
           {topScorers.length === 0 && (
-            <p className="muted top-players-note">No runs scored yet.</p>
+            <p className="muted top-players-note">{t(lang, "top.noRuns")}</p>
           )}
           {topScorers.length > 0 && (
             <PlayerRows
               entries={topScorers}
-              valueText={(entry) => `${entry.runs} runs`}
-              detailText={(entry) => `SR ${formatRate(entry.strikeRate)}`}
+              valueText={(entry) => t(lang, "top.runs", { runs: entry.runs })}
+              detailText={(entry) => t(lang, "top.sr", { rate: formatRate(entry.strikeRate) })}
               onSelectPlayer={onSelectPlayer}
+              lang={lang}
             />
           )}
-          <h3 className="top-players-subtitle">Top wicket-takers</h3>
+          <h3 className="top-players-subtitle">{t(lang, "top.wicketTakers")}</h3>
           {topWicketTakers.length === 0 && (
-            <p className="muted top-players-note">No wickets taken yet.</p>
+            <p className="muted top-players-note">{t(lang, "top.noWickets")}</p>
           )}
           {topWicketTakers.length > 0 && (
             <PlayerRows
               entries={topWicketTakers}
-              valueText={(entry) => `${entry.wickets} ${entry.wickets === 1 ? "wicket" : "wickets"}`}
-              detailText={(entry) => `Econ ${formatRate(entry.economy)}`}
+              valueText={(entry) => t(lang, entry.wickets === 1 ? "top.wicketOne" : "top.wickets", { count: entry.wickets })}
+              detailText={(entry) => t(lang, "top.econ", { rate: formatRate(entry.economy) })}
               onSelectPlayer={onSelectPlayer}
+              lang={lang}
             />
           )}
-          {error && <p className="top-players-error" role="alert">{error}</p>}
+          {error && <p className="top-players-error" role="alert">{messageText(lang, error)}</p>}
         </>
       )}
     </section>

@@ -121,7 +121,7 @@ describe("App tab shell wiring", () => {
     expect(stripIndex).toBeGreaterThan(-1);
     expect(tabBarIndex).toBeGreaterThan(stripIndex);
     expect(livePanelIndex).toBeGreaterThan(tabBarIndex);
-    expect(appSource).toContain('aria-label="Live score"');
+    expect(appSource).toContain('aria-label={t(lang, "score.aria")}');
     expect(appSource).toContain("strip-score");
   });
 
@@ -130,7 +130,7 @@ describe("App tab shell wiring", () => {
     expect(appSource).toContain('window.addEventListener("hashchange", syncTabFromHash)');
     expect(appSource).toContain('window.addEventListener("popstate", syncTabFromHash)');
     expect(appSource).toContain('window.history.pushState(null, "", tabHash(tabId))');
-    expect(appSource).toContain("<TabBar activeTab={activeTab} onSelect={selectTab} />");
+    expect(appSource).toContain("<TabBar activeTab={activeTab} onSelect={selectTab} lang={lang} />");
   });
 
   it("preserves the desktop three-column live grid", () => {
@@ -154,7 +154,7 @@ describe("App tab shell wiring", () => {
   it("leaves the guest flow unchanged", () => {
     expect(appSource).toContain("onSignIn={() => setLoginOpen(true)}");
     expect(appSource).toContain("<LoginSheet");
-    expect(appSource).toContain('>Sign in</button>');
+    expect(appSource).toContain('>{t(lang, "auth.signIn")}</button>');
     expect(appSource).not.toContain('activeTab !== "live" && !user');
   });
 });

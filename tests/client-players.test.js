@@ -322,8 +322,8 @@ describe("A9 player profile sheet SSR", () => {
   it("wires fetch, error retry, escape close and focus handling", () => {
     expect(sheetSource).toContain("fetch(`/api/players/${encodeURIComponent(playerName)}`)");
     expect(sheetSource).toContain('role="alert"');
-    expect(sheetSource).toContain("Player profile could not load.");
-    expect(sheetSource).toContain("Try again");
+    expect(sheetSource).toContain('"player.loadError"');
+    expect(sheetSource).toContain('t(lang, "common.tryAgain")');
     expect(sheetSource).toContain("setReloadKey");
     expect(sheetSource).toContain('event.key === "Escape"');
     expect(sheetSource).toContain('document.addEventListener("keydown", onKey)');
@@ -401,7 +401,7 @@ describe("A9 top players card SSR", () => {
 
   it("wires the players endpoint, refresh interval and error state", () => {
     expect(topSource).toContain('fetch("/api/players?limit=5")');
-    expect(topSource).toContain("Top players could not load. Retrying shortly.");
+    expect(topSource).toContain('"top.error"');
     expect(topSource).toContain('role="alert"');
     expect(topSource).toMatch(/setInterval\(load, 20000\)/);
     expect(topSource).toMatch(/clearInterval\(timer\)/);
@@ -415,14 +415,14 @@ describe("A9 App wiring and touch targets", () => {
       'import PlayerProfileSheet from "./components/PlayerProfileSheet.jsx";'
     );
     expect(appSource).toContain('import TopPlayersCard from "./components/TopPlayersCard.jsx";');
-    expect(appSource).toContain("aria-label={`View ${match.striker} profile`}");
+    expect(appSource).toContain('aria-label={t(lang, "player.viewAria", { name: match.striker })}');
     expect(appSource).toContain("onClick={() => setSelectedPlayer(match.striker)}");
-    expect(appSource).toContain("aria-label={`View ${match.nonStriker} profile`}");
+    expect(appSource).toContain('aria-label={t(lang, "player.viewAria", { name: match.nonStriker })}');
     expect(appSource).toContain("onClick={() => setSelectedPlayer(match.nonStriker)}");
-    expect(appSource).toContain("aria-label={`View ${match.bowler} profile`}");
+    expect(appSource).toContain('aria-label={t(lang, "player.viewAria", { name: match.bowler })}');
     expect(appSource).toContain("onClick={() => setSelectedPlayer(match.bowler)}");
     expect(appSource.match(/className="player-link"/g)).toHaveLength(3);
-    expect(appSource).toContain("<TopPlayersCard onSelectPlayer={setSelectedPlayer} />");
+    expect(appSource).toContain("<TopPlayersCard onSelectPlayer={setSelectedPlayer} lang={lang} />");
     expect(appSource).toContain("<PlayerProfileSheet");
     expect(appSource).toContain("key={selectedPlayer}");
     expect(appSource).toContain("playerName={selectedPlayer}");

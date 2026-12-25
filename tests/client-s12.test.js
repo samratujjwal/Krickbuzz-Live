@@ -85,7 +85,7 @@ describe("S12 no hardcoded demo match in client data paths", () => {
   });
 
   it("only mentions the demo id as the initial selection and its label", () => {
-    const allowed = [/useState\("demo"\)/, /match\.id === "demo" \? "Demo match, always live"/];
+    const allowed = [/useState\("demo"\)/, /match\.id === "demo" \? t\(lang, "match\.demoLive"\)/];
     for (const { file, text } of clientSources) {
       for (const line of text.split("\n")) {
         if (!line.includes('"demo"')) continue;
@@ -181,7 +181,7 @@ describe("S12 MatchSwitcher render", () => {
 
   it("is wired into App with the selected-match state", () => {
     expect(appSource).toContain(
-      "<MatchSwitcher matches={matches} selectedId={selectedMatchId} onSelect={selectMatch} />"
+      "<MatchSwitcher matches={matches} selectedId={selectedMatchId} onSelect={selectMatch} lang={lang} />"
     );
   });
 });
@@ -200,11 +200,11 @@ describe("S12 PointsTable", () => {
     expect(pointsSource).toMatch(/setInterval\(load, 20000\)/);
     expect(pointsSource).toMatch(/clearInterval\(timer\)/);
     expect(pointsSource).toMatch(/Array\.isArray\(data\.table\)/);
-    expect(appSource).toContain("<PointsTable />");
+    expect(appSource).toContain("<PointsTable lang={lang} />");
   });
 
   it("has empty and error states and full row columns", () => {
-    expect(pointsSource).toContain("No results yet. The table fills in as matches finish.");
+    expect(pointsSource).toContain('t(lang, "points.empty")');
     expect(pointsSource).toContain('role="alert"');
     for (const field of [
       "row.position",
@@ -221,7 +221,7 @@ describe("S12 PointsTable", () => {
     }
     expect(pointsSource).toContain('scope="col"');
     expect(pointsSource).toContain('scope="row"');
-    expect(pointsSource).toContain("Tournament standings by points, then net run rate");
+    expect(pointsSource).toContain('t(lang, "points.caption")');
   });
 
   it("formats net run rate with an explicit sign", () => {

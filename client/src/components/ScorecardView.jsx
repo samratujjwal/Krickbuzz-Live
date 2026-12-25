@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { inningsLabel as inningsText, messageText, t } from "../i18n.js";
 
 export const SCORECARD_REFRESH_MS = 4000;
 
@@ -6,36 +7,39 @@ export function formatRate(value) {
   return value === null || value === undefined ? "-" : Number(value).toFixed(2);
 }
 
-export function extrasLine(extras) {
-  if (!extras) return "Extras 0";
+export function extrasLine(extras, lang = "en") {
+  if (!extras) return t(lang, "scorecard.extras", { total: 0 });
   const parts = [];
   if (extras.wideCount) parts.push(`wd ${extras.wides}`);
   if (extras.noBallCount) parts.push(`nb ${extras.noBalls}`);
   if (extras.byes) parts.push(`b ${extras.byes}`);
   if (extras.legByes) parts.push(`lb ${extras.legByes}`);
-  return parts.length ? `Extras ${extras.total} (${parts.join(", ")})` : `Extras ${extras.total}`;
+  return parts.length
+    ? t(lang, "scorecard.extrasDetail", { total: extras.total, parts: parts.join(", ") })
+    : t(lang, "scorecard.extras", { total: extras.total });
 }
 
-export function fallOfWicketsLine(fallOfWickets) {
+export function fallOfWicketsLine(fallOfWickets, lang = "en") {
   if (!fallOfWickets || fallOfWickets.length === 0) return "";
   return fallOfWickets
-    .map((entry) => `${entry.wicket}-${entry.score} (${entry.batter}, ${entry.over} ov)`)
+    .map((entry) => t(lang, "scorecard.fowEntry", {
+      wicket: entry.wicket,
+      score: entry.score,
+      batter: entry.batter,
+      over: entry.over
+    }))
     .join(", ");
 }
 
-function inningsLabel(innings) {
-  return innings.innings === 1 ? "1st innings" : "2nd innings";
-}
-
-export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading, error, onRetry }) {
+export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading, error, onRetry, lang = "en" }) {
   const inningsList = stats && Array.isArray(stats.innings) ? stats.innings : [];
   const active = inningsList.find((entry) => entry.innings === selectedInnings) || inningsList[0] || null;
   return (
-    <section className="card scorecard-card" aria-label="Scorecard">
+    <section className="card scorecard-card" aria-label={t(lang, "scorecard.title")}>
       <div className="scorecard-head">
-        <h2>Scorecard</h2>
+        <h2>{t(lang, "scorecard.title")}</h2>
         {inningsList.length > 0 && (
-          <div className="scorecard-switch" role="group" aria-label="Choose innings">
+          <div className="scorecard-switch" role="group" aria-label={t(lang, "scorecard.chooseInnings")}>
             {inningsList.map((entry) => (
               <button
                 key={entry.innings}
@@ -44,7 +48,7 @@ export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading
                 aria-pressed={Boolean(active && entry.innings === active.innings)}
                 onClick={() => onSelectInnings(entry.innings)}
               >
-                <span className="scorecard-switch-label">{inningsLabel(entry)}</span>
+                <span className="scorecard-switch-label">{inningsText(lang, entry.innings)}</span>
                 <span className="scorecard-switch-score">
                   {entry.battingTeam.code} {entry.total.runs}/{entry.total.wickets}
                 </span>
@@ -54,14 +58,14 @@ export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading
         )}
       </div>
       {loading && !stats && (
-        <p className="muted scorecard-note" aria-busy="true">Loading scorecard...</p>
+        <p className="muted scorecard-note" aria-busy="true">{t(lang, "scorecard.loading")}</p>
       )}
       {error && !stats && (
         <div className="scorecard-error" role="alert">
-          <p>{error}</p>
+          <p>{messageText(lang, error)}</p>
           {onRetry && (
             <button type="button" className="scorecard-retry-btn" onClick={onRetry}>
-              Retry
+              {t(lang, "common.retry")}
             </button>
           )}
         </div>
@@ -74,31 +78,31 @@ export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading
               {active.total.runs}/{active.total.wickets}
             </span>
             <span className="scorecard-overs">
-              {active.total.overs} ov
-              {active.total.runRate !== null && ` · RR ${formatRate(active.total.runRate)}`}
-              {active.target ? ` · Target ${active.target}` : ""}
+              {t(lang, "scorecard.oversLine", { overs: active.total.overs })}
+              {active.total.runRate !== null && t(lang, "scorecard.rr", { rate: formatRate(active.total.runRate) })}
+              {active.target ? t(lang, "scorecard.target", { target: active.target }) : ""}
             </span>
           </p>
           {active.batting.length === 0 ? (
             <p className="muted scorecard-note">
-              {active.innings === 2
-                ? "Second innings has not started yet."
-                : "Innings has not started yet."}
+              {t(lang, active.innings === 2
+                ? "scorecard.secondNotStarted"
+                : "scorecard.notStarted")}
             </p>
           ) : (
             <div className="scorecard-scroll">
               <table className="scorecard-table batting-table">
                 <caption className="sr-only">
-                  {active.battingTeam.name} batting, {inningsLabel(active)}
+                  {t(lang, "scorecard.battingCaption", { team: active.battingTeam.name, innings: inningsText(lang, active.innings) })}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col" className="scorecard-name-col">Batter</th>
-                    <th scope="col">R</th>
-                    <th scope="col">B</th>
-                    <th scope="col">4s</th>
-                    <th scope="col">6s</th>
-                    <th scope="col">SR</th>
+                    <th scope="col" className="scorecard-name-col">{t(lang, "scorecard.colBatter")}</th>
+                    <th scope="col">{t(lang, "scorecard.colRuns")}</th>
+                    <th scope="col">{t(lang, "scorecard.colBalls")}</th>
+                    <th scope="col">{t(lang, "scorecard.colFours")}</th>
+                    <th scope="col">{t(lang, "scorecard.colSixes")}</th>
+                    <th scope="col">{t(lang, "scorecard.colSr")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -107,7 +111,7 @@ export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading
                       <th scope="row" className="scorecard-name-col">
                         <span className="scorecard-batter">
                           {row.name}
-                          {row.notOut && <span aria-label="not out">*</span>}
+                          {row.notOut && <span aria-label={t(lang, "scorecard.notOutAria")}>*</span>}
                         </span>
                         <span className="scorecard-dismissal">{row.dismissal}</span>
                       </th>
@@ -122,33 +126,33 @@ export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading
               </table>
             </div>
           )}
-          <p className="scorecard-extras">{extrasLine(active.extras)}</p>
+          <p className="scorecard-extras">{extrasLine(active.extras, lang)}</p>
           {active.didNotBat.length > 0 && (
             <p className="scorecard-dnb">
-              <span className="scorecard-dnb-label">Did not bat:</span>{" "}
+              <span className="scorecard-dnb-label">{t(lang, "scorecard.didNotBat")}</span>{" "}
               {active.didNotBat.join(", ")}
             </p>
           )}
           {active.fallOfWickets.length > 0 && (
             <p className="scorecard-fow">
-              <span className="scorecard-dnb-label">Fall of wickets:</span>{" "}
-              {fallOfWicketsLine(active.fallOfWickets)}
+              <span className="scorecard-dnb-label">{t(lang, "scorecard.fallOfWickets")}</span>{" "}
+              {fallOfWicketsLine(active.fallOfWickets, lang)}
             </p>
           )}
           {active.bowling.length > 0 && (
             <div className="scorecard-scroll">
               <table className="scorecard-table bowling-table">
                 <caption className="sr-only">
-                  {active.bowlingTeam.name} bowling, {inningsLabel(active)}
+                  {t(lang, "scorecard.bowlingCaption", { team: active.bowlingTeam.name, innings: inningsText(lang, active.innings) })}
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col" className="scorecard-name-col">Bowler</th>
-                    <th scope="col">O</th>
-                    <th scope="col">M</th>
-                    <th scope="col">R</th>
-                    <th scope="col">W</th>
-                    <th scope="col">Econ</th>
+                    <th scope="col" className="scorecard-name-col">{t(lang, "scorecard.colBowler")}</th>
+                    <th scope="col">{t(lang, "scorecard.colOvers")}</th>
+                    <th scope="col">{t(lang, "scorecard.colMaidens")}</th>
+                    <th scope="col">{t(lang, "scorecard.colRuns")}</th>
+                    <th scope="col">{t(lang, "scorecard.colWickets")}</th>
+                    <th scope="col">{t(lang, "scorecard.colEcon")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -170,7 +174,7 @@ export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading
           )}
           {error && (
             <p className="scorecard-stale" role="alert">
-              {error}
+              {messageText(lang, error)}
             </p>
           )}
         </>
@@ -179,7 +183,7 @@ export function ScorecardCard({ stats, selectedInnings, onSelectInnings, loading
   );
 }
 
-export default function ScorecardView({ matchId, match, balls }) {
+export default function ScorecardView({ matchId, match, balls, lang = "en" }) {
   const [stats, setStats] = useState(null);
   const [error, setError] = useState("");
   const [selectedInnings, setSelectedInnings] = useState(match ? match.innings : 1);
@@ -202,7 +206,7 @@ export default function ScorecardView({ matchId, match, balls }) {
         setSelectedInnings(data.currentInnings);
       }
     } catch {
-      setError("Scorecard could not load. It will retry as balls arrive.");
+      setError({ key: "scorecard.error" });
     }
   }, [matchId]);
 
@@ -247,6 +251,7 @@ export default function ScorecardView({ matchId, match, balls }) {
       loading={!stats && !error}
       error={error}
       onRetry={load}
+      lang={lang}
     />
   );
 }

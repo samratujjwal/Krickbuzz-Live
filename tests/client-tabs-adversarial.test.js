@@ -162,7 +162,7 @@ describe("tabs adversarial mounted-not-unmounted structure", () => {
     expect(appSource).not.toContain("activeTab ===");
     expect(appSource).not.toMatch(/key=\{[^}]*activeTab/);
     expect(appSource).toContain("const [activeTab, setActiveTab] = useState");
-    expect(appSource).toContain("<TabBar activeTab={activeTab} onSelect={selectTab} />");
+    expect(appSource).toContain("<TabBar activeTab={activeTab} onSelect={selectTab} lang={lang} />");
     for (const tab of TABS) {
       expect(appSource).toContain(`hidden={activeTab !== "${tab.id}"}`);
     }
@@ -177,11 +177,11 @@ describe("tabs adversarial mounted-not-unmounted structure", () => {
 
   it("renders the expected component inside every panel slice", () => {
     const expected = {
-      live: ["Ball by ball", 'className="grid"'],
+      live: ['t(lang, "feed.title")', 'className="grid"'],
       scorecard: ["<ScorecardView"],
       stats: ["<MatchCharts"],
       predict: ["<PredictCard"],
-      chat: ["<ChatPanel", "Fan chat"]
+      chat: ["<ChatPanel", 't(lang, "chat.cardTitle")']
     };
     for (const panel of panelSlices()) {
       expect(panel.start).toBeGreaterThan(-1);
@@ -214,9 +214,9 @@ describe("tabs adversarial mounted-not-unmounted structure", () => {
     const stripSlice = appSource.slice(stripIndex, tabBarIndex);
     expect(stripSlice).toContain("strip-score");
     expect(stripSlice).toContain("strip-overs");
-    expect(stripSlice).toContain("CRR");
-    expect(stripSlice).toContain('aria-label="This over"');
-    expect(stripSlice).toContain('aria-label="Live score"');
+    expect(stripSlice).toContain('t(lang, "score.crr"');
+    expect(stripSlice).toContain('aria-label={t(lang, "score.thisOverAria")}');
+    expect(stripSlice).toContain('aria-label={t(lang, "score.aria")}');
     expect(stripSlice).not.toContain("hidden");
     const beforeStrip = appSource.slice(Math.max(0, stripIndex - 200), stripIndex);
     expect(beforeStrip).not.toContain("hidden");
